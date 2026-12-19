@@ -137,6 +137,12 @@ impl Store {
             "height": raw.get("height").cloned().unwrap_or(Value::Null),
         })
     }
+    pub fn leaderboard(&self) -> bool {
+        self.settings
+            .get("leaderboard")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+    }
     pub fn public(&self) -> Value {
         let powered = self
             .settings
@@ -147,6 +153,7 @@ impl Store {
             "id": self.id, "slug": self.slug, "name": self.name, "domain": null,
             "tagline": self.tagline, "supportEmail": self.support_email,
             "enabledAppTypes": self.enabled_app_types(), "poweredByFooter": powered,
+            "leaderboard": self.leaderboard(),
             "logo": self.logo(), "theme": self.theme,
             "requireSignIn": self.require_sign_in(), "aiEnabled": false,
         })
@@ -259,7 +266,7 @@ pub fn setup(app: &App, req: &Req) -> ApiResult<Resp> {
         .filter(|v: &Vec<String>| !v.is_empty())
         .unwrap_or_else(|| vec!["en".into()]);
     let settings = json!({
-        "locales": locales, "enabledAppTypes": enabled, "poweredByFooter": true
+        "locales": locales, "enabledAppTypes": enabled, "poweredByFooter": true, "leaderboard": true
     });
     let tagline = opt_trimmed(body["store"]["tagline"].as_str());
     let support = opt_trimmed(body["store"]["supportEmail"].as_str());
@@ -395,6 +402,9 @@ pub fn patch_store(app: &App, req: &Req) -> ApiResult<Resp> {
     }
     if let Some(v) = body.get("poweredByFooter").and_then(|v| v.as_bool()) {
         st.settings.insert("poweredByFooter".into(), json!(v));
+    }
+    if let Some(v) = body.get("leaderboard").and_then(|v| v.as_bool()) {
+        st.settings.insert("leaderboard".into(), json!(v));
     }
     if let Some(v) = body.get("theme").and_then(|v| v.as_object()) {
         st.theme = merge_theme(v, &st.theme);

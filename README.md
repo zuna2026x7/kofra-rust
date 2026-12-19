@@ -22,7 +22,10 @@ and SQLite schema match the Go version.
 ## What's in
 
 - First-run setup (`/setup`, setup token), store settings, theme presets and
-  custom theme CSS, logo, home banners
+  custom theme CSS, logo, home banners. The leaderboard (Top charts page,
+  on by default) can be turned off under Console → Settings → Store →
+  "Show the leaderboard"; when off, its navigation entry disappears and
+  direct visits to `/top` show a turned-off notice
 - Password sign-in (scrypt hashes, NFKC-normalized, same format as upstream
   and the Go version), sessions, CSRF origin checks, login throttling,
   profile, password change

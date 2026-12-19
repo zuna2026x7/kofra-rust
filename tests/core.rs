@@ -381,3 +381,36 @@ fn tokens_users_announcements_stats() {
     assert_eq!(s, 200);
     assert!(String::from_utf8_lossy(&b).starts_with("day,app,downloads"));
 }
+
+#[test]
+fn leaderboard_toggle() {
+    let srv = Server::start("leaderboard");
+    let cookie = setup(&srv);
+
+    // Default: leaderboard on, visible in the public store payload.
+    let (s, _, b) = srv.json("GET", "/api/v1/store", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"leaderboard\":true"), "{b}");
+
+    // Anonymous cannot change it.
+    let (s, _, _) = srv.json("PATCH", "/api/v1/store", "", r#"{"leaderboard":false}"#);
+    assert!(s == 401 || s == 403, "anon patch: {s}");
+
+    // Admin turns it off; public payload and admin settings reflect it.
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"leaderboard":false}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"leaderboard\":false"), "{b}");
+    let (s, _, b) = srv.json("GET", "/api/v1/store/settings", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"leaderboard\":false"), "{b}");
+
+    // And back on.
+    let (s, _, b) = srv.json("PATCH", "/api/v1/store", &cookie, r#"{"leaderboard":true}"#);
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"leaderboard\":true"), "{b}");
+}

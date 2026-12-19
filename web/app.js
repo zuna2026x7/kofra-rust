@@ -108,7 +108,7 @@ function renderSidebar() {
   const path = strip(location.pathname);
   mode = inConsole(path) ? "console" : "store";
   $("shell").dataset.mode = mode;
-  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path, user, counts, categories });
+  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path, user, counts, categories, leaderboard: store.leaderboard !== false });
 }
 // Categories come from the apps in the store, so they appear once the catalogue has loaded.
 if (!store.requireSignIn || user) ctx.catalogue().then((d) => { categories = categoriesOf(d.items); if (mode === "store") renderSidebar(); }).catch(() => { categories = []; if (mode === "store") renderSidebar(); });
@@ -162,6 +162,13 @@ async function route() {
   if (!mayOpen(user, role)) {
     ctx.setCrumbs("Not allowed");
     view.innerHTML = emptyState("shield-check", "You don't have access to this page", "Ask a store admin if you need it.");
+    return;
+  }
+  // The leaderboard can be turned off in Settings; direct visits get a notice instead of the charts.
+  if (path === "/top" && store.leaderboard === false) {
+    ctx.setTitle("Top charts");
+    ctx.setCrumbs([["Home", "/"], ["Top charts"]]);
+    view.innerHTML = emptyState("trophy", "Top charts are turned off", "An admin has turned off the leaderboard for this store.", `<a class="btn btn-secondary" href="/" data-link>Back to Home</a>`);
     return;
   }
   try {

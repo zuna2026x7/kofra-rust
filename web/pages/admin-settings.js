@@ -18,6 +18,7 @@ export async function render(view, ctx) {
         <div class="field"><label class="label" for="tagline">Description</label><input class="input" id="tagline" name="tagline" maxlength="160" value="${esc(s.tagline ?? "")}"></div>
         <div class="field"><label class="label" for="support">Support email</label><input class="input" id="support" name="supportEmail" type="email" value="${esc(s.supportEmail ?? "")}"></div>
         <label class="switch-row"><input type="checkbox" name="poweredByFooter" ${s.poweredByFooter === false ? "" : "checked"}><span><b>Show "Built with love by Kofra"</b><small>A small credit at the end of each page.</small></span></label>
+        <label class="switch-row"><input type="checkbox" name="leaderboard" ${s.leaderboard === false ? "" : "checked"}><span><b>Show the leaderboard</b><small>The Top charts page ranking apps by downloads and rating. Turn it off to hide it from the navigation.</small></span></label>
       </section>
       <section class="card panel" id="logo-card"><div class="panel-head"><h2>Logo</h2></div>
         <div class="logo-field">
@@ -169,6 +170,7 @@ export async function render(view, ctx) {
           tagline: f.get("tagline") || null,
           supportEmail: f.get("supportEmail") || null,
           poweredByFooter: f.has("poweredByFooter"),
+          leaderboard: f.has("leaderboard"),
           theme: appearance.value(),
           policy: { requireSignIn: s.signInForced ? p.requireSignIn : f.has("requireSignIn"), reviewMode: f.get("reviewMode"), maxUploadBytes: Number(f.get("maxUploadMb")) * 1024 ** 2, telemetryRetentionDays: Number(f.get("telemetryRetentionDays")),
             allowedHosts: String(f.get("allowedHosts") ?? "").split(/[\s,]+/).map((x) => x.trim()).filter(Boolean) },

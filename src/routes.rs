@@ -101,6 +101,11 @@ fn api_route(app: &App, req: &mut Req, p: &[&str]) -> ApiResult<Resp> {
             ["access-requests"] | ["developer-requests"] => {
                 return Ok(Resp::json(200, json!({"items": [], "pending": 0})))
             }
+            // The admin Settings page mounts the developer-application form;
+            // without this empty read the whole page fails to load.
+            ["developer-requests", "form"] => {
+                return Ok(Resp::json(200, json!({"fields": [], "defaults": []})))
+            }
             ["approvals", "summary"] => return Ok(Resp::json(200, json!({"waiting": 0}))),
             ["approval-flows", "preview"] => return Ok(Resp::json(200, json!({"review": false}))),
             ["source", "options"] => {

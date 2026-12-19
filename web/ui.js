@@ -320,7 +320,7 @@ function userMenuHTML(user, path) {
 }
 
 /** The store's sidebar, the same for everyone: browse, categories, library, and a way to publish. */
-export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {}, categories = null }) {
+export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {}, categories = null, leaderboard = true }) {
   if (inConsole(path)) return consoleSidebarHTML({ storeName, logo, path, user, counts });
   const link = navLink(path);
   const role = user?.role ?? "member";
@@ -338,7 +338,7 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
     </a>
     <div class="sidebar-nav">
       <nav class="nav-group nav" aria-label="Browse">
-        ${link("/", "Home", "house")}${link("/top", "Top charts", "trophy")}${link("/new", "New releases", "sparkles")}${link("/updates", "Updates", "refresh-cw")}${link("/browse", "All apps", "layout-grid")}
+        ${link("/", "Home", "house")}${leaderboard ? link("/top", "Top charts", "trophy") : ""}${link("/new", "New releases", "sparkles")}${link("/updates", "Updates", "refresh-cw")}${link("/browse", "All apps", "layout-grid")}
       </nav>
       ${categories?.length === 0 ? "" : `<nav class="nav-group nav" aria-label="Categories"><div class="nav-title">Categories</div>${cats}</nav>`}
       ${user || desktop ? `<nav class="nav-group nav" aria-label="Library"><div class="nav-title">Library</div>
