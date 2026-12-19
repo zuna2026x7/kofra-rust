@@ -311,6 +311,31 @@ pub fn release_files(app: &App, release_id: &str) -> ApiResult<Vec<Artifact>> {
     )
 }
 
+/// Admin-defined custom categories, in display order, each with how many
+/// (non-archived) apps are assigned to it. Same visibility as the catalogue:
+/// anonymous when `requireSignIn` is off, signed-in otherwise.
+pub fn list_categories(app: &App, req: &Req) -> ApiResult<Resp> {
+    let (st, _u) = viewer(app, req)?;
+    let counts: std::collections::HashMap<String, i64> = app
+        .query_all(
+            "SELECT category, count(*) FROM apps \
+             WHERE archived_at IS NULL AND category IS NOT NULL GROUP BY category",
+            params![],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+        )?
+        .into_iter()
+        .collect();
+    let items: Vec<Value> = st
+        .categories()
+        .into_iter()
+        .map(|name| {
+            let count = counts.get(&name).copied().unwrap_or(0);
+            json!({"name": name, "count": count})
+        })
+        .collect();
+    Ok(Resp::json(200, json!({"items": items})))
+}
+
 pub fn list_apps(app: &App, req: &Req) -> ApiResult<Resp> {
     let (_st, u) = viewer(app, req)?;
     let mine = req.query_get("mine") == "1";

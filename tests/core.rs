@@ -454,6 +454,39 @@ fn custom_categories() {
         r#"{"slug":"cat-app","name":"Cat App","type":"generic","summary":"x","category":"Tools"}"#,
     );
     assert_eq!(s, 201, "{b}");
+
+    // Listing categories: display order + app counts. requireSignIn is on by
+    // default, so anonymous is refused and the signed-in admin can read.
+    let (s, _, _) = srv.json("GET", "/api/v1/categories", "", "");
+    assert_eq!(s, 401, "anon categories with requireSignIn: {s}");
+    let (s, _, b) = srv.json("GET", "/api/v1/categories", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(
+        b.contains(r#"{"items":[{"count":0,"name":"Consoles"},{"count":1,"name":"Tools"}]}"#),
+        "{b}"
+    );
+
+    // With requireSignIn off, anonymous can list them too.
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"policy":{"requireSignIn":false}}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    let (s, _, b) = srv.json("GET", "/api/v1/categories", "", "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains(r#"{"count":1,"name":"Tools"}"#), "{b}");
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"policy":{"requireSignIn":true}}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    let (s, _, _) = srv.json("GET", "/api/v1/categories", "", "");
+    assert_eq!(s, 401, "anon categories after re-enable: {s}");
+
     let (s, _, b) = srv.json(
         "PATCH",
         "/api/v1/store",
@@ -476,4 +509,156 @@ fn custom_categories() {
     let (s, _, b) = srv.json("GET", "/api/v1/apps/cat-app", &cookie, "");
     assert_eq!(s, 200, "{b}");
     assert!(b.contains("\"category\":\"Utilities\""), "{b}");
+}
+
+#[test]
+fn admin_tokens() {
+    let srv = Server::start("admintokens");
+    let cookie = setup(&srv);
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"categories":["Consoles","Tools"]}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+
+    // Anonymous and ordinary members cannot manage tokens.
+    let (s, _, _) = srv.raw("GET", "/api/v1/admin/tokens", &[], &[]);
+    assert_eq!(s, 401);
+    let (s, _, b) = srv.json(
+        "POST",
+        "/api/v1/users",
+        &cookie,
+        r#"{"email":"member@test.local","name":"Member","role":"member","password":"member-password-1"}"#,
+    );
+    assert_eq!(s, 201, "{b}");
+    let (s, h, _) = srv.json(
+        "POST",
+        "/api/v1/auth/login",
+        "",
+        r#"{"username":"member@test.local","password":"member-password-1"}"#,
+    );
+    assert_eq!(s, 200);
+    let member_cookie = cookie_from(&h);
+    let (s, _, _) = srv.json("GET", "/api/v1/admin/tokens", &member_cookie, "");
+    assert_eq!(s, 403);
+    let (s, _, _) = srv.json(
+        "POST",
+        "/api/v1/admin/tokens",
+        &member_cookie,
+        r#"{"name":"nope","scopes":["publish"]}"#,
+    );
+    assert_eq!(s, 403);
+
+    // Admin issues a publish token for a colleague (no account for them).
+    let (s, _, b) = srv.json(
+        "POST",
+        "/api/v1/admin/tokens",
+        &cookie,
+        r#"{"name":"Zhang Wei","scopes":["publish"],"expiresInDays":30}"#,
+    );
+    assert_eq!(s, 201, "{b}");
+    let token = b
+        .split("\"token\":\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_string();
+    let token_id = b
+        .split("\"id\":\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_string();
+    let bearer = format!("Bearer {token}");
+
+    // Admin list shows it with owner and scopes; the token itself cannot
+    // use the admin endpoints.
+    let (s, _, b) = srv.json("GET", "/api/v1/admin/tokens", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"name\":\"Zhang Wei\""), "{b}");
+    assert!(b.contains("\"email\":\"admin@test.local\""), "{b}");
+    assert!(b.contains("\"scopes\":[\"publish\"]"), "{b}");
+    let (s, _, _) = srv.raw(
+        "GET",
+        "/api/v1/admin/tokens",
+        &[("authorization", &bearer)],
+        &[],
+    );
+    assert_eq!(s, 403);
+
+    // Colleague flow with only the token: list categories, create app,
+    // upload a release.
+    let (s, _, b) = srv.raw(
+        "GET",
+        "/api/v1/categories",
+        &[("authorization", &bearer)],
+        &[],
+    );
+    assert_eq!(s, 200);
+    assert!(
+        String::from_utf8_lossy(&b).contains("\"name\":\"Tools\""),
+        "{}",
+        String::from_utf8_lossy(&b)
+    );
+    let (s, _, b) = srv.raw(
+        "POST",
+        "/api/v1/apps",
+        &[
+            ("content-type", "application/json"),
+            ("authorization", &bearer),
+        ],
+        br#"{"slug":"colleague-app","name":"Colleague App","type":"generic","summary":"via token","category":"Tools"}"#,
+    );
+    assert_eq!(s, 201, "{}", String::from_utf8_lossy(&b));
+    let boundary = "----kofraadmintoken";
+    let mut mp = Vec::new();
+    mp.extend(
+        format!(
+            "--{boundary}\r\ncontent-disposition: form-data; name=\"version\"\r\n\r\n1.0.0\r\n"
+        )
+        .bytes(),
+    );
+    mp.extend(format!("--{boundary}\r\ncontent-disposition: form-data; name=\"files\"; filename=\"colleague.txt\"\r\ncontent-type: text/plain\r\n\r\npayload\r\n--{boundary}--\r\n").bytes());
+    let (s, _, b) = srv.raw(
+        "POST",
+        "/api/v1/apps/colleague-app/releases",
+        &[
+            (
+                "content-type",
+                &format!("multipart/form-data; boundary={boundary}"),
+            ),
+            ("authorization", &bearer),
+        ],
+        &mp,
+    );
+    assert_eq!(s, 201, "release: {}", String::from_utf8_lossy(&b));
+
+    // Revoking it cuts the colleague off immediately.
+    let (s, _, _) = srv.json(
+        "DELETE",
+        &format!("/api/v1/admin/tokens/{token_id}"),
+        &member_cookie,
+        "",
+    );
+    assert_eq!(s, 403);
+    let (s, _, b) = srv.json(
+        "DELETE",
+        &format!("/api/v1/admin/tokens/{token_id}"),
+        &cookie,
+        "",
+    );
+    assert_eq!(s, 200, "{b}");
+    let (s, _, _) = srv.raw(
+        "GET",
+        "/api/v1/categories",
+        &[("authorization", &bearer)],
+        &[],
+    );
+    assert_eq!(s, 401);
 }

@@ -640,6 +640,102 @@ pub fn create_token(app: &App, req: &Req) -> ApiResult<Resp> {
     ))
 }
 
+/* ---------- admin token management ----------
+Admins issue tokens for colleagues who publish via the API without an
+account of their own. Such a token belongs to the issuing admin and acts
+as that admin (publish scope permitting). require_role("admin") already
+refuses API tokens, so a colleague's token can never manage tokens. */
+
+pub fn admin_list_tokens(app: &App, req: &Req) -> ApiResult<Resp> {
+    require_role(req, "admin")?;
+    let items = app.query_all(
+        "SELECT t.id, t.name, t.token_prefix, t.scopes, t.expires_at, t.last_used_at, t.created_at, \
+                u.id, u.name, u.email, u.role \
+         FROM api_tokens t JOIN users u ON u.id = t.user_id \
+         ORDER BY t.created_at DESC",
+        params![],
+        |row| {
+            let scopes: Value =
+                serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or(json!([]));
+            Ok(json!({
+                "id": row.get::<_, String>(0)?,
+                "name": row.get::<_, String>(1)?,
+                "prefix": row.get::<_, String>(2)?,
+                "scopes": scopes,
+                "expiresAt": row.get::<_, String>(4)?,
+                "lastUsedAt": row.get::<_, Option<String>>(5)?,
+                "createdAt": row.get::<_, String>(6)?,
+                "owner": {
+                    "id": row.get::<_, String>(7)?,
+                    "name": row.get::<_, Option<String>>(8)?,
+                    "email": row.get::<_, String>(9)?,
+                    "role": row.get::<_, String>(10)?,
+                },
+            }))
+        },
+    )?;
+    Ok(Resp::json(200, json!({"items": items})))
+}
+
+pub fn admin_create_token(app: &App, req: &Req) -> ApiResult<Resp> {
+    let u = require_role(req, "admin")?;
+    let body = req.json()?;
+    let name = body["name"].as_str().unwrap_or("").trim().to_string();
+    if name.is_empty() || name.len() > 80 {
+        return err(422, "Give the token a name");
+    }
+    let mut scopes: Vec<String> = body["scopes"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    if scopes.is_empty() {
+        scopes = vec!["publish".into()];
+    }
+    for sc in &scopes {
+        if !matches!(sc.as_str(), "publish" | "read") {
+            return err(422, "Unknown token scope");
+        }
+    }
+    let mut days = body["expiresInDays"].as_i64().unwrap_or(0);
+    if !(1..=366).contains(&days) {
+        days = 90;
+    }
+    let token = format!("kfr_{}", new_token(30));
+    let id = new_uuid();
+    let expires = iso(now_millis() + days * 86_400_000);
+    app.exec(
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, scopes, expires_at, created_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            id,
+            u.id,
+            name,
+            sha256_hex(&token),
+            &token[..10],
+            serde_json::to_string(&scopes).unwrap(),
+            expires,
+            now_iso()
+        ],
+    )?;
+    Ok(Resp::json(
+        201,
+        json!({"id": id, "token": token, "note": "Copy this token now. It will not be shown again."}),
+    ))
+}
+
+pub fn admin_delete_token(app: &App, req: &Req) -> ApiResult<Resp> {
+    require_role(req, "admin")?;
+    app.exec(
+        "DELETE FROM api_tokens WHERE id = ?1",
+        params![req.param("id")],
+    )?;
+    Ok(Resp::json(200, json!({"ok": true})))
+}
+
 pub fn delete_current_token(app: &App, req: &Req) -> ApiResult<Resp> {
     let u = require_user(req)?;
     if u.via != "token" || u.token_id.is_empty() {

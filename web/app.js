@@ -32,6 +32,7 @@ const ROUTES = [
   [/^\/console\/people$/, "admin-users", "perm:people.manage"],
   [/^\/console\/settings$/, "admin-settings", "admin"],
   [/^\/console\/announcements$/, "admin-announcements", "perm:announcements.manage"],
+  [/^\/console\/tokens$/, "admin-tokens", "admin"],
 ];
 const $ = (id) => document.getElementById(id);
 

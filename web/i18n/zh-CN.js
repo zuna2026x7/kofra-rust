@@ -1721,7 +1721,19 @@ export default {
   "Everyone sees changes as soon as you save.": "保存后立即对所有人生效。",
   "Your own categories for the store, such as by team or purpose. They appear in the sidebar, and publishers pick from this list. Leave the list empty to let publishers type a category freely.": "为商店定义自己的分类，例如按团队或用途。分类会显示在侧边栏，发布者从这个列表里选。列表为空时，发布者可以自由填写分类。",
   "Renaming a category moves its apps to the new name. Deleting one only removes it from this list and the sidebar; apps keep their category text.": "改名会把该分类下的应用一起改到新名称。删除只是从列表和侧边栏移除，应用保留原来的分类文字。",
-  "No categories yet. Publishers type a category freely until you add some.": "暂无分类。添加之前，发布者可以自由填写分类。"
+  "No categories yet. Publishers type a category freely until you add some.": "暂无分类。添加之前，发布者可以自由填写分类。",
+  "Tokens": "令牌",
+  "Issue a token for a colleague and they can publish through the API with it — no account or password needed. Tokens act as you, so treat them like passwords and revoke any you no longer trust.": "给同事发一个令牌，他们就能用它通过 API 发布，不需要账号和密码。令牌以你的身份行事，请像保管密码一样保管，不再信任的及时吊销。",
+  "New token": "新建令牌",
+  "Name it after the colleague or script that will use it.": "用使用它的同事或脚本的名字命名。",
+  "Who it's for, e.g. Zhang Wei": "给谁用，例如：张伟",
+  "All tokens": "全部令牌",
+  "Every token in the store, whoever it belongs to.": "商店里的全部令牌，不论归属谁。",
+  "Token": "令牌",
+  "Owner": "归属",
+  "Created": "创建时间",
+  "Last used": "最后使用",
+  "Never used": "从未使用"
  },
  "patterns": [
   [

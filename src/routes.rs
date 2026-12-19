@@ -164,6 +164,13 @@ fn api_route(app: &App, req: &mut Req, p: &[&str]) -> ApiResult<Resp> {
             param(req, "id", id);
             auth::delete_token(app, req)
         }
+        ("GET", ["admin", "tokens"]) => auth::admin_list_tokens(app, req),
+        ("POST", ["admin", "tokens"]) => auth::admin_create_token(app, req),
+        ("DELETE", ["admin", "tokens", id]) => {
+            param(req, "id", id);
+            auth::admin_delete_token(app, req)
+        }
+        ("GET", ["categories"]) => catalogue::list_categories(app, req),
         ("GET", ["apps"]) => catalogue::list_apps(app, req),
         ("POST", ["apps"]) => catalogue::create_app(app, req),
         ("GET", ["apps", slug]) => {
@@ -281,6 +288,7 @@ const CONSOLE_ROUTES: &[&str] = &[
     "/console/people",
     "/console/settings",
     "/console/announcements",
+    "/console/tokens",
 ];
 
 /// Enterprise pages removed from this edition; old links redirect instead of 404ing.

@@ -1,6 +1,6 @@
 [package]
 name = "kofra-rust"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 license = "MIT"
 description = "Kofra Rust: a lightweight self-hosted app store in Rust + SQLite, for NAS and small servers"

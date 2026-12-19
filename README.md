@@ -44,7 +44,7 @@ and SQLite schema match the Go version.
   yank/restore, rollback
 - Downloads with counting and HTTP Range support; anonymous browsing and
   downloading when `requireSignIn` is off
-- Admin: overview stats (+ CSV), apps, people, announcements, settings
+- Admin: overview stats (+ CSV), apps, people, announcements, tokens, settings
 - Multiple UI languages: English and Simplified Chinese (简体中文)
 
 ## Languages
@@ -64,6 +64,65 @@ English source strings in the page modules through a language pack in
 from a pack falls back to English. To add a language, copy
 `web/i18n/zh-CN.js`, translate the values, and register the pack in
 `web/i18n.js` (one import + one `PACKS` entry).
+
+## Publishing via API
+
+Scripts and CI can publish without the web UI. Create an API token with the
+`publish` scope on your account page (or `POST /api/v1/tokens` from a
+signed-in browser session), then send it as `Authorization: Bearer <token>`.
+
+Colleagues don't need accounts of their own: an admin can issue tokens for
+them under **Console → Tokens** (name it after the colleague, pick publish or
+read-only and an expiry; the token is shown once, copy it then). That page
+lists every token in the store — name, prefix, scopes, owner, created,
+expires, last used — and can revoke any of them. An issued token belongs to
+the issuing admin and acts as that admin, so hand out publish tokens only to
+people you trust to publish, and revoke them when they leave. The same
+operations exist as admin-only API endpoints (`GET`/`POST
+/api/v1/admin/tokens`, `DELETE /api/v1/admin/tokens/<id>`); API tokens
+themselves cannot call them. With just the token, a colleague can list
+categories, create apps and upload releases as below — no username or
+password involved.
+
+List the admin-defined categories first, so `category` below matches one
+exactly:
+
+```sh
+BASE=http://<nas>:8080
+TOKEN=kfr_...
+
+curl -H "Authorization: Bearer $TOKEN" $BASE/api/v1/categories
+# {"items":[{"name":"上位机","count":1},{"name":"固件","count":0},{"name":"工具","count":2}]}
+```
+
+`GET /api/v1/categories` returns the categories in display order with the
+number of apps in each. It follows the catalogue's visibility: anonymous
+when `requireSignIn` is off, signed-in (session or token) otherwise. The
+plain name list is also in `GET /api/v1/store` as `"categories": [...]`.
+
+Create the app (skip if it already exists), then upload a release:
+
+```sh
+curl -X POST $BASE/api/v1/apps \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"slug":"my-app","name":"My App","type":"windows","summary":"One-line summary","category":"上位机"}'
+
+curl -X POST $BASE/api/v1/apps/my-app/releases \
+  -H "Authorization: Bearer $TOKEN" \
+  -F version=1.2.0 -F channel=stable -F notes="What changed" \
+  -F "os:my-app-1.2.0.msi=windows" -F "arch:my-app-1.2.0.msi=amd64" \
+  -F files=@my-app-1.2.0.msi
+```
+
+A release can carry several files: repeat `-F files=@...` and give each
+file its own `os:<filename>` / `arch:<filename>` fields (omitted ones are
+guessed from the file name). Version numbers cannot be reused; channels are
+free-form (`stable`, `beta`, `nightly`, …).
+
+Note on `category`: it is stored as given. If the name is not one of the
+admin-defined categories, the app keeps the text (shown on its detail page
+and in filters) but does not appear under a sidebar category group until an
+admin defines a category with exactly that name.
 
 ## What's cut
 

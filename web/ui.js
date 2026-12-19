@@ -310,6 +310,7 @@ export function consoleLinks(user, counts = {}) {
     canOpenConsole(user) && ["/console/apps", "Apps", "package"],
     can(user, "people.manage") && ["/console/people", "People", "users"],
     can(user, "announcements.manage") && ["/console/announcements", "Announcements", "bell"],
+    isAdmin && ["/console/tokens", "Tokens", "key-round"],
     isAdmin && ["/console/settings", "Settings", "settings"],
   ].filter(Boolean);
 }
