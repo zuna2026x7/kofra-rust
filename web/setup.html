@@ -19,7 +19,6 @@
       <li data-state="current"><span class="dot">1</span>Store</li>
       <li><span class="dot">2</span>Appearance</li>
       <li><span class="dot">3</span>Admin</li>
-      <li><span class="dot">4</span>AI</li>
     </ol>
 
     <form id="form" novalidate>
@@ -77,7 +76,7 @@
       <!-- 3. Admin -->
       <section data-step="3" hidden>
         <h1>Create the admin account</h1>
-        <p class="lead">This account invites publishers, approves releases and manages settings.</p>
+        <p class="lead">This account manages people, apps and settings.</p>
         <div class="field">
           <label class="label" for="admin-name">Your name</label>
           <input class="input" id="admin-name" name="adminName" maxlength="80" autocomplete="name">
@@ -99,30 +98,9 @@
         <p class="check-line ok" id="token-ok" hidden></p>
       </section>
 
-      <!-- 4. AI (optional) -->
-      <section data-step="4" hidden>
-        <h1>Connect an AI assistant <span class="badge">Optional</span></h1>
-        <p class="lead">Kofra can use any OpenAI-compatible endpoint — OpenAI, Azure, or a model you host with Ollama or vLLM — to draft descriptions, write screenshot alt text and give you insights about the store. You can do this later in Settings.</p>
-        <div class="field">
-          <label class="label" for="ai-url">Endpoint base URL</label>
-          <input class="input mono" id="ai-url" name="aiUrl" type="url" placeholder="https://api.openai.com/v1" spellcheck="false">
-        </div>
-        <div class="field">
-          <label class="label" for="ai-model">Model</label>
-          <input class="input mono" id="ai-model" name="aiModel" placeholder="gpt-4o-mini · qwen2.5:14b" spellcheck="false">
-        </div>
-        <div class="field">
-          <label class="label" for="ai-key">API key <span class="optional">(if needed)</span></label>
-          <input class="input mono" id="ai-key" name="aiKey" type="password" autocomplete="off">
-          <p class="help">Stored encrypted on your server.</p>
-        </div>
-      </section>
-
-      <p class="help server-link"><a id="server-link" href="/setup/server">Review server settings first</a> (address, database, file storage, sign-in). Optional.</p>
       <div id="msg" role="alert"></div>
       <div class="setup-actions">
         <button type="button" class="btn btn-ghost" id="back" hidden>Back</button>
-        <button type="button" class="btn btn-ghost" id="skip" hidden>Skip for now</button>
         <button type="submit" class="btn btn-primary" id="next">Continue</button>
       </div>
     </form>

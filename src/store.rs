@@ -143,6 +143,20 @@ impl Store {
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
     }
+    /// Admin-defined custom categories, in display order. Empty when the
+    /// admin hasn't defined any (apps then keep free-text categories).
+    pub fn categories(&self) -> Vec<String> {
+        self.settings
+            .get("categories")
+            .and_then(|v| v.as_array())
+            .map(|raw| {
+                raw.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
     pub fn public(&self) -> Value {
         let powered = self
             .settings
@@ -154,6 +168,7 @@ impl Store {
             "tagline": self.tagline, "supportEmail": self.support_email,
             "enabledAppTypes": self.enabled_app_types(), "poweredByFooter": powered,
             "leaderboard": self.leaderboard(),
+            "categories": self.categories(),
             "logo": self.logo(), "theme": self.theme,
             "requireSignIn": self.require_sign_in(), "aiEnabled": false,
         })
@@ -406,6 +421,46 @@ pub fn patch_store(app: &App, req: &Req) -> ApiResult<Resp> {
     if let Some(v) = body.get("leaderboard").and_then(|v| v.as_bool()) {
         st.settings.insert("leaderboard".into(), json!(v));
     }
+    // Custom categories: the full ordered list replaces the old one.
+    // Deleting a category only removes it from the list; apps that had it
+    // keep their category text (no silent data loss).
+    let mut renames: Vec<(String, String)> = Vec::new();
+    if let Some(raw) = body.get("categories") {
+        let Some(arr) = raw.as_array() else {
+            return err(422, "Categories must be a list of names");
+        };
+        if arr.len() > 50 {
+            return err(422, "At most 50 categories");
+        }
+        let mut cats: Vec<String> = Vec::new();
+        for v in arr {
+            let Some(name) = v.as_str().map(|s| s.trim()) else {
+                return err(422, "Categories must be a list of names");
+            };
+            if name.is_empty() {
+                continue;
+            }
+            if name.chars().count() > 40 {
+                return err(422, "Category names can be at most 40 characters");
+            }
+            if name.contains('/') {
+                return err(422, "Category names can't contain /");
+            }
+            if cats.iter().any(|c| c.eq_ignore_ascii_case(name)) {
+                return err(422, "Category names must be unique");
+            }
+            cats.push(name.to_string());
+        }
+        if let Some(map) = body.get("categoryRenames").and_then(|v| v.as_object()) {
+            for (old, new) in map {
+                let (old, new) = (old.trim(), new.as_str().unwrap_or("").trim());
+                if !old.is_empty() && old != new && cats.iter().any(|c| c == new) {
+                    renames.push((old.to_string(), new.to_string()));
+                }
+            }
+        }
+        st.settings.insert("categories".into(), json!(cats));
+    }
     if let Some(v) = body.get("theme").and_then(|v| v.as_object()) {
         st.theme = merge_theme(v, &st.theme);
     }
@@ -415,6 +470,13 @@ pub fn patch_store(app: &App, req: &Req) -> ApiResult<Resp> {
         }
     }
     st.save(app)?;
+    // A rename moves the apps that were in the old category along with it.
+    for (old, new) in &renames {
+        app.exec(
+            "UPDATE apps SET category = ?1 WHERE category = ?2",
+            params![new, old],
+        )?;
+    }
     Ok(Resp::json(200, st.public()))
 }
 

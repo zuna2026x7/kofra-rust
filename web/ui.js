@@ -269,6 +269,33 @@ export function categoriesOf(apps) {
   return [...known, ...other].map((type) => ({ type, label: categoryLabel(type), count: n[type] }));
 }
 
+/** The admin-defined custom categories (store.categories), each with how many apps are in it.
+ *  All defined categories are listed, even empty ones, so a new category is visible right away. */
+export function customCategoriesOf(names, apps) {
+  const n = {};
+  for (const a of apps ?? []) if (a.category) n[a.category] = (n[a.category] ?? 0) + 1;
+  return (names ?? []).map((name) => ({ name, count: n[name] ?? 0 }));
+}
+
+const CATEGORY_SUGGESTIONS = ["Developer tools", "Production", "Testing", "Firmware", "Operations", "Service", "AI", "Security"];
+
+/** The category picker on publish/manage forms. When the admin has defined
+ *  categories it's a dropdown of those (a legacy free-text value not in the
+ *  list is kept as its own option so saving doesn't lose it); with no defined
+ *  categories it's the original free-text input with suggestions. */
+export function categoryFieldHTML(names, current = "", id = "category") {
+  const list = names ?? [];
+  if (!list.length) {
+    return `<input class="input" id="${id}" name="category" maxlength="40" placeholder="e.g. Production" list="categories" value="${esc(current)}"><datalist id="categories">
+      ${CATEGORY_SUGGESTIONS.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>`;
+  }
+  const legacy = current && !list.includes(current) ? [current] : [];
+  return `<select class="select" id="${id}" name="category">
+    <option value="">No category</option>
+    ${[...list, ...legacy].map((c) => `<option value="${esc(c)}" data-i18n-skip ${c === current ? "selected" : ""}>${esc(c)}</option>`).join("")}
+  </select>`;
+}
+
 /* ---------- console ---------- */
 
 /** Whether someone may open the console: admins, reviewers and anyone with a responsibility. The server checks this too. */
@@ -278,22 +305,12 @@ export const inConsole = (path) => path === "/console" || path.startsWith("/cons
 /** The console's pages this person can open, in sidebar order. Reviewers see the review queue and the apps. */
 export function consoleLinks(user, counts = {}) {
   const isAdmin = user?.role === "admin";
-  const reviewer = isAdmin || !!user?.approver;
   return [
     isAdmin && ["/console", "Overview", "chart-column"],
-    reviewer && ["/console/review", "Review queue", "clipboard-check", counts.review],
     canOpenConsole(user) && ["/console/apps", "Apps", "package"],
-    can(user, "developers.review") && ["/console/developers", "Developer requests", "user-check", counts.developers],
-    can(user, "access.review") && ["/console/access-requests", "Access requests", "lock", counts.access],
-    can(user, "teams.manage") && ["/console/teams", "Teams", "layers"],
     can(user, "people.manage") && ["/console/people", "People", "users"],
-    isAdmin && ["/console/roles", "Roles", "id-card"],
-    isAdmin && ["/console/flows", "Approval flows", "route"],
-    isAdmin && ["/console/code-scanning", "Code scanning", "shield-check"],
     can(user, "announcements.manage") && ["/console/announcements", "Announcements", "bell"],
-    can(user, "audit.view") && ["/console/audit", "Audit log", "history"],
     isAdmin && ["/console/settings", "Settings", "settings"],
-    isAdmin && ["/console/server", "Server", "box"],
   ].filter(Boolean);
 }
 
@@ -320,17 +337,23 @@ function userMenuHTML(user, path) {
 }
 
 /** The store's sidebar, the same for everyone: browse, categories, library, and a way to publish. */
-export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {}, categories = null, leaderboard = true }) {
+export function sidebarHTML({ storeName, logo = null, path = "/", user, counts = {}, categories = null, customCategories = [], leaderboard = true }) {
   if (inConsole(path)) return consoleSidebarHTML({ storeName, logo, path, user, counts });
   const link = navLink(path);
   const role = user?.role ?? "member";
   const cats = categories === null
     ? `<div class="nav-skeleton"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>`
     : categories.map((c) => link(`/category/${c.type}`, c.label, typeOf(c.type).icon)).join("");
+  // Admin-defined categories live under /group/<name>, separate from the
+  // platform-type pages under /category/<type>.
+  const groups = (customCategories ?? []).map((c) => {
+    const href = `/group/${encodeURIComponent(c.name)}`;
+    return `<a href="${href}" data-link ${isCurrentPath(href, path) ? 'aria-current="page"' : ""}>${icon("layers")}<span data-i18n-skip>${esc(c.name)}</span>${c.count ? `<span class="count">${c.count}</span>` : ""}</a>`;
+  }).join("");
   // Publishers keep their apps one click away; everyone else is invited to apply.
-  const publish = !user ? "" : role !== "member"
-    ? `<a class="publish-cta" href="/my-apps" data-link ${path === "/my-apps" || path.startsWith("/manage/") || path === "/publish" ? 'aria-current="page"' : ""}>${icon("package")}<span><b>My apps</b><span>Publish and manage</span></span>${counts.access ? `<span class="count">${counts.access}</span>` : ""}</a>`
-    : `<a class="publish-cta" href="/developer-access" data-link ${path === "/developer-access" ? 'aria-current="page"' : ""}>${icon("upload")}<span><b>Publish an app</b><span>Share your tools with everyone</span></span></a>`;
+  const publish = user && role !== "member"
+    ? `<a class="publish-cta" href="/my-apps" data-link ${path === "/my-apps" || path.startsWith("/manage/") || path === "/publish" ? 'aria-current="page"' : ""}>${icon("package")}<span><b>My apps</b><span>Publish and manage</span></span></a>`
+    : "";
   return `
     <a class="store-switch" href="/" data-link aria-label="${esc(storeName)} home">
       ${storeLogoHTML(logo, storeName)}
@@ -340,7 +363,8 @@ export function sidebarHTML({ storeName, logo = null, path = "/", user, counts =
       <nav class="nav-group nav" aria-label="Browse">
         ${link("/", "Home", "house")}${leaderboard ? link("/top", "Top charts", "trophy") : ""}${link("/new", "New releases", "sparkles")}${link("/updates", "Updates", "refresh-cw")}${link("/browse", "All apps", "layout-grid")}
       </nav>
-      ${categories?.length === 0 ? "" : `<nav class="nav-group nav" aria-label="Categories"><div class="nav-title">Categories</div>${cats}</nav>`}
+      ${groups ? `<nav class="nav-group nav" aria-label="Categories"><div class="nav-title">Categories</div>${groups}</nav>` : ""}
+      ${categories?.length === 0 ? "" : `<nav class="nav-group nav" aria-label="Platforms"><div class="nav-title">${groups ? "Platforms" : "Categories"}</div>${cats}</nav>`}
       ${user || desktop ? `<nav class="nav-group nav" aria-label="Library"><div class="nav-title">Library</div>
         ${user ? link("/downloads", "My downloads", "hard-drive-download") : ""}
         ${desktop ? link("/installed", "Installed", "package", counts.updates) : link("/desktop", "Kofra Desktop", "monitor")}

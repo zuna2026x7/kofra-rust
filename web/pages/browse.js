@@ -4,44 +4,48 @@ const DEVICE_KEY = "kofra.device";
 const PLATFORMS = ["windows", "macos", "linux", "android", "ios", "firmware", "web"];
 const RATINGS = [["4.5", "4.5 and up"], ["4", "4 and up"], ["3", "3 and up"]];
 const SORTS = [["popular", "Popular"], ["newest", "Newest"], ["rating", "Top rated"], ["updated", "Recently updated"], ["name", "Name"]];
-const FILTERS = ["platform", "category", "team", "rating"];
+const FILTERS = ["platform", "category", "rating"];
 
 /**
  * All apps, and a category's page (/category/windows): the same list, with filter chips for platform,
- * category, team and rating, and a sort. The filters live in the address, so a filtered list can be shared.
+ * category and rating, and a sort. The filters live in the address, so a filtered list can be shared.
  */
-export async function render(view, ctx, [fixedType] = []) {
+export async function render(view, ctx, [capture] = []) {
   const params = new URLSearchParams(location.search);
+  // /category/<type> is a platform type; /group/<name> is an admin-defined category.
+  const isGroup = /\/group\//.test(location.pathname);
+  const fixedType = isGroup ? null : capture;
+  const fixedCategory = isGroup && capture ? decodeURIComponent(capture) : null;
   // Older links to All apps by type now open that category.
   if (!fixedType && params.get("type")) return ctx.navigate(`/category/${encodeURIComponent(params.get("type"))}`, { replace: true });
-  const title = fixedType ? categoryLabel(fixedType) : "All apps";
+  const title = fixedCategory ?? (fixedType ? categoryLabel(fixedType) : "All apps");
   ctx.setTitle(title);
-  ctx.setCrumbs(fixedType ? [["Home", "/"], [title]] : [["Home", "/"], ["All apps"]]);
+  ctx.setCrumbs(fixedType || fixedCategory ? [["Home", "/"], [title]] : [["Home", "/"], ["All apps"]]);
 
   // A visitor can override the detected device; remembered in this browser.
   let override = null;
   try { override = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? "null"); } catch { /* storage unavailable */ }
   const query = (o) => (o ? `?os=${o.os}&arch=${o.arch}` : "");
   let data = await api(`/api/v1/apps${query(override)}`);
-  const apps = () => data.items.filter((a) => !fixedType || a.type === fixedType);
+  const apps = () => data.items.filter((a) => (!fixedType || a.type === fixedType) && (!fixedCategory || a.category === fixedCategory));
   const teamOf = (a) => a.team || a.publisher || "";
 
-  const t = fixedType ? typeOf(fixedType) : null;
+  const t = fixedType ? typeOf(fixedType) : fixedCategory ? typeOf("generic") : null;
   view.innerHTML = `
     <div class="page-head">
-      ${fixedType
+      ${fixedType || fixedCategory
         ? `<div class="category-head"><span class="app-tile category-ico" data-tone="${t.tone}">${icon(t.icon)}</span>
             <div><h1>${esc(title)}</h1><p id="cat-sub"></p></div></div>`
         : `<div><h1>All apps</h1><p>Every app in ${esc(ctx.store.name)}, at its latest approved version.</p></div>`}
     </div>
-    ${fixedType ? `<section class="section" id="cat-top"></section>` : ""}
-    <div class="device-bar" id="device" ${fixedType ? "hidden" : ""}></div>
+    ${fixedType || fixedCategory ? `<section class="section" id="cat-top"></section>` : ""}
+    <div class="device-bar" id="device" ${fixedType || fixedCategory ? "hidden" : ""}></div>
     <section class="section">
       <div class="card">
         <div class="filter-bar">
           <label class="input-icon filter-search">
             <span class="sr-only">Filter apps</span>${icon("search", "icon-sm")}
-            <input class="input" id="q" type="search" placeholder="Filter by name, team…" autocomplete="off">
+            <input class="input" id="q" type="search" placeholder="Filter by name…" autocomplete="off">
           </label>
           <div class="filter-chips" role="group" aria-label="Filters">
             ${FILTERS.map((f) => `<label class="chip-select" data-filter="${f}"><span class="chip-text"></span>${icon("chevron-down", "icon-sm")}<select aria-label="${f[0].toUpperCase() + f.slice(1)}" id="f-${f}"></select></label>`).join("")}
@@ -58,7 +62,7 @@ export async function render(view, ctx, [fixedType] = []) {
     </section>`;
   const $ = (id) => view.querySelector(`#${id}`);
 
-  const LABEL = { platform: "Platform", category: "Category", team: "Team", rating: "Rating" };
+  const LABEL = { platform: "Platform", category: "Category", rating: "Rating" };
   function options() {
     const list = apps();
     const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -66,7 +70,6 @@ export async function render(view, ctx, [fixedType] = []) {
     return {
       platform: [["device", "Works on this device"], ...PLATFORMS.filter((p) => present.has(p)).map((p) => [p, osLabel(p)])],
       category: uniq(list.map((a) => a.category)).map((c) => [c, c]),
-      team: uniq(list.map(teamOf)).map((c) => [c, c]),
       rating: RATINGS,
     };
   }
@@ -129,7 +132,7 @@ export async function render(view, ctx, [fixedType] = []) {
 
   // On a category page, its most installed apps come first as cards.
   function renderTop() {
-    if (!fixedType) return;
+    if (!fixedType && !fixedCategory) return;
     const list = apps();
     $("cat-sub").textContent = list.length === 1 ? "1 app" : `${list.length} apps`;
     const top = [...list].sort((a, b) => b.downloads - a.downloads).slice(0, 4);
@@ -152,7 +155,6 @@ export async function render(view, ctx, [fixedType] = []) {
     const rows = apps().filter((a) =>
       (!f.platform || (f.platform === "device" ? a.match || data.client.os === "any" : (a.platforms ?? []).includes(f.platform))) &&
       (!f.category || a.category === f.category) &&
-      (!f.team || teamOf(a) === f.team) &&
       (!f.rating || (a.ratingCount && a.rating >= Number(f.rating))) &&
       (!q || `${a.name} ${a.summary} ${a.publisher ?? ""} ${a.team ?? ""}`.toLowerCase().includes(q))).sort(BY[sort] ?? BY.popular);
     $("count").textContent = apps().length ? `${rows.length} of ${apps().length} app${apps().length === 1 ? "" : "s"}` : "";
@@ -163,7 +165,7 @@ export async function render(view, ctx, [fixedType] = []) {
     if (rows.length) return;
     if (!apps().length) {
       const canPublish = ctx.user && ctx.user.role !== "member";
-      $("empty").innerHTML = emptyState("inbox", fixedType ? `No ${esc(title)} yet` : "Nothing published yet",
+      $("empty").innerHTML = emptyState("inbox", fixedCategory ? "No apps in this category yet" : fixedType ? `No ${esc(title)} yet` : "Nothing published yet",
         `When the first release is approved it appears here for everyone in ${esc(ctx.store.name)}.`,
         canPublish ? `<a class="btn btn-primary" href="/publish" data-link>${icon("upload")}<span>Publish an app</span></a>` : "");
     } else {

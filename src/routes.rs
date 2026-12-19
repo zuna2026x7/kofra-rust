@@ -269,8 +269,6 @@ const SHELL_ROUTES: &[&str] = &[
     "/desktop",
     "/installed",
     "/my-apps",
-    "/access-requests",
-    "/developer-access",
     "/guides/vscode",
     "/guides/chrome",
     "/account",
@@ -279,26 +277,45 @@ const SHELL_ROUTES: &[&str] = &[
 ];
 const CONSOLE_ROUTES: &[&str] = &[
     "/console",
-    "/console/review",
     "/console/apps",
     "/console/people",
+    "/console/settings",
+    "/console/announcements",
+];
+
+/// Enterprise pages removed from this edition; old links redirect instead of 404ing.
+const REMOVED_CONSOLE: &[&str] = &[
+    "/console/review",
     "/console/roles",
     "/console/flows",
     "/console/developers",
     "/console/teams",
     "/console/access-requests",
     "/console/code-scanning",
-    "/console/settings",
     "/console/server",
-    "/console/announcements",
     "/console/audit",
 ];
+const REMOVED_STORE: &[&str] = &["/access-requests", "/developer-access"];
+const REMOVED_SETUP: &[&str] = &["/setup/server"];
 
 fn web_route(_app: &App, req: &mut Req, path: &str, p: &[&str]) -> ApiResult<Resp> {
+    if REMOVED_CONSOLE.contains(&path) {
+        return Ok(
+            Resp::bytes(302, "text/html; charset=utf-8", Vec::new()).header("location", "/console")
+        );
+    }
+    if REMOVED_SETUP.contains(&path) {
+        return Ok(
+            Resp::bytes(302, "text/html; charset=utf-8", Vec::new()).header("location", "/setup")
+        );
+    }
+    if REMOVED_STORE.contains(&path) || matches!(p, ["insights", _]) {
+        return Ok(Resp::bytes(302, "text/html; charset=utf-8", Vec::new()).header("location", "/"));
+    }
     if SHELL_ROUTES.contains(&path)
         || matches!(
             p,
-            ["category", _] | ["apps", _] | ["manage", _] | ["insights", _]
+            ["category", _] | ["group", _] | ["apps", _] | ["manage", _]
         )
     {
         return serve_web(req, "app.html", "no-cache");
@@ -323,7 +340,6 @@ fn web_route(_app: &App, req: &mut Req, path: &str, p: &[&str]) -> ApiResult<Res
         "/login" => return serve_web(req, "login.html", "no-cache"),
         "/forgot-password" | "/reset-password" => return serve_web(req, "reset.html", "no-cache"),
         "/setup" => return serve_web(req, "setup.html", "no-cache"),
-        "/setup/server" => return serve_web(req, "server-setup.html", "no-cache"),
         _ => {}
     }
     if p.first() == Some(&"assets") && p.len() >= 2 {

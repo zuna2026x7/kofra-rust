@@ -31,13 +31,20 @@ and SQLite schema match the Go version.
   profile, password change
 - API tokens (read / publish scopes) for CI publishing
 - Catalogue: app list/search/detail, categories, icons, screenshots,
-  ratings/reviews, likes, promoted apps
+  ratings/reviews, likes, promoted apps. Admins can define their own
+  categories under Console → Settings → Categories (add, rename, reorder,
+  delete): they appear in the sidebar under `/group/<name>`, separate from
+  the built-in platform-type pages under `/category/<type>`, and publishers
+  pick from the list when publishing or editing an app. Renaming a category
+  moves its apps to the new name; deleting one only removes it from the
+  list and sidebar — apps keep their category text. With no categories
+  defined, the category field stays free text as before
 - Publishing: create apps, upload releases (streaming multipart,
   content-addressed file storage under `data/files/<sha256-prefix>/<sha256>`),
   yank/restore, rollback
 - Downloads with counting and HTTP Range support; anonymous browsing and
   downloading when `requireSignIn` is off
-- Admin: users and roles, announcements, download stats (+ CSV)
+- Admin: overview stats (+ CSV), apps, people, announcements, settings
 - Multiple UI languages: English and Simplified Chinese (简体中文)
 
 ## Languages
@@ -62,8 +69,12 @@ from a pack falls back to English. To add a language, copy
 
 Enterprise features from upstream are intentionally not implemented, same
 list as the Go version. Their API endpoints return an explicit `501` problem
-JSON (a few read endpoints the shell polls return benign empty results so
-core pages render):
+JSON (a few read endpoints return benign empty results), and since v0.4.0
+their pages and navigation entries are removed from the UI entirely — the
+console keeps only Overview, Apps, People, Announcements and Settings, and
+old links to removed pages (review queue, developer/access requests, teams,
+roles, approval flows, code scanning, server settings, audit log, insights)
+redirect to the console overview or the store home:
 
 - OIDC / SAML / LDAP single sign-on
 - AI assistant

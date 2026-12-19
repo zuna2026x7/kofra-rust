@@ -1,6 +1,6 @@
 import { showAnnouncements } from "/assets/announce.js";
 import { mountUpdateStrip } from "/assets/update-strip.js";
-import { ApiError, api, can, canOpenConsole, categoriesOf, consoleLinks, desktop, emptyState, esc, icon, inConsole, isCurrentPath, mayOpen, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
+import { ApiError, api, can, canOpenConsole, categoriesOf, customCategoriesOf, consoleLinks, desktop, emptyState, esc, icon, inConsole, isCurrentPath, mayOpen, sidebarHTML, strip, toast, topbarHTML, url } from "/assets/ui.js";
 
 /*
  * The signed-in shell: loads the store and the user, renders the sidebar and routes between
@@ -14,35 +14,24 @@ const ROUTES = [
   [/^\/new$/, "new", "member"],
   [/^\/updates$/, "updates", "member"],
   [/^\/category\/([a-z0-9-]+)$/, "browse", "member"],
+  [/^\/group\/(.+)$/, "browse", "member"],
   [/^\/downloads$/, "downloads", "signed-in"],
   [/^\/desktop$/, "desktop", "member"],
   [/^\/installed$/, "installed", "member"],
-  [/^\/insights\/([a-z0-9-]+)$/, "insights", "publisher|insights.view"],
   [/^\/apps\/([a-z0-9-]+)$/, "app", "member"],
   [/^\/my-apps$/, "my-apps", "publisher"],
   [/^\/publish$/, "publish", "publisher"],
   [/^\/manage\/([a-z0-9-]+)$/, "manage", "publisher|apps.manage"],
-  [/^\/access-requests$/, "admin-access-requests", "publisher|access.review"],
-  [/^\/developer-access$/, "developer-access", "member"],
   [/^\/guides\/vscode$/, "guide-vscode", "member"],
   [/^\/guides\/chrome$/, "guide-chrome", "member"],
   [/^\/account$/, "account", "member"],
   [/^\/connect$/, "connect", "member"],
   // The console: its own sidebar and pages. The server only sends these pages to people who may open them.
   [/^\/console$/, "admin-overview", "admin"],
-  [/^\/console\/review$/, "admin-review", "approver"],
   [/^\/console\/apps$/, "console-apps", "console"],
   [/^\/console\/people$/, "admin-users", "perm:people.manage"],
-  [/^\/console\/roles$/, "admin-roles", "admin"],
-  [/^\/console\/flows$/, "admin-flows", "admin"],
-  [/^\/console\/developers$/, "admin-developers", "perm:developers.review"],
-  [/^\/console\/teams$/, "admin-teams", "perm:teams.manage"],
-  [/^\/console\/access-requests$/, "admin-access-requests", "perm:access.review"],
-  [/^\/console\/code-scanning$/, "admin-scanning", "admin"],
   [/^\/console\/settings$/, "admin-settings", "admin"],
-  [/^\/console\/server$/, "admin-server", "admin"],
   [/^\/console\/announcements$/, "admin-announcements", "perm:announcements.manage"],
-  [/^\/console\/audit$/, "admin-audit", "perm:audit.view"],
 ];
 const $ = (id) => document.getElementById(id);
 
@@ -71,6 +60,7 @@ const counts = {};
 // The catalogue, loaded once: the sidebar's categories and the browse pages share it.
 let catalogue = null;
 let categories = null;
+let customCategories = customCategoriesOf(store.categories, []);
 const ctx = {
   store,
   user,
@@ -90,17 +80,7 @@ const ctx = {
     catalogue ??= api("/api/v1/apps").catch((e) => { catalogue = null; throw e; });
     return catalogue;
   },
-  async refreshCounts() {
-    if (!user) return;
-    // Each count only for the people who act on it.
-    const jobs = [];
-    if (user.role !== "member" || can(user, "access.review")) jobs.push(api("/api/v1/access-requests").then((r) => { counts.access = r.pending || null; }));
-    if (user.role === "admin" || user.approver) jobs.push(api("/api/v1/approvals/summary").then((r) => { counts.review = r.waiting || null; }));
-    if (can(user, "developers.review")) jobs.push(api("/api/v1/developer-requests").then((r) => { counts.developers = r.pending || null; }));
-    if (!jobs.length) return;
-    await Promise.allSettled(jobs);
-    renderSidebar();
-  },
+  async refreshCounts() {},
 };
 
 let mode = null;
@@ -108,10 +88,10 @@ function renderSidebar() {
   const path = strip(location.pathname);
   mode = inConsole(path) ? "console" : "store";
   $("shell").dataset.mode = mode;
-  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path, user, counts, categories, leaderboard: store.leaderboard !== false });
+  $("sidebar").innerHTML = sidebarHTML({ storeName: store.name, logo: store.logo, path, user, counts, categories, customCategories, leaderboard: store.leaderboard !== false });
 }
 // Categories come from the apps in the store, so they appear once the catalogue has loaded.
-if (!store.requireSignIn || user) ctx.catalogue().then((d) => { categories = categoriesOf(d.items); if (mode === "store") renderSidebar(); }).catch(() => { categories = []; if (mode === "store") renderSidebar(); });
+if (!store.requireSignIn || user) ctx.catalogue().then((d) => { categories = categoriesOf(d.items); customCategories = customCategoriesOf(store.categories, d.items); if (mode === "store") renderSidebar(); }).catch(() => { categories = []; if (mode === "store") renderSidebar(); });
 
 /** Moving between pages only moves the highlight; the sidebar isn't rebuilt, so it doesn't flicker or lose its scroll position. */
 function markSidebar() {
@@ -138,9 +118,15 @@ const busy = (on) => {
 };
 
 let current = 0;
+// Enterprise pages removed from this edition; old links land somewhere sensible.
+const REMOVED_CONSOLE = new Set(["/console/review", "/console/roles", "/console/flows", "/console/developers", "/console/teams", "/console/access-requests", "/console/code-scanning", "/console/server", "/console/audit"]);
+const REMOVED_STORE = new Set(["/access-requests", "/developer-access"]);
+
 async function route() {
   const ticket = ++current;
   const path = strip(location.pathname);
+  if (REMOVED_CONSOLE.has(path)) return navigate("/console", { replace: true });
+  if (REMOVED_STORE.has(path) || path.startsWith("/insights/")) return navigate("/", { replace: true });
   $("shell").removeAttribute("data-nav-open");
   busy(false);
   markSidebar();

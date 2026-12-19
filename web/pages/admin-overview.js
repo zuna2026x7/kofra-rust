@@ -1,4 +1,4 @@
-import { OS, api, compact, date, esc, icon, osLabel, timeAgo, url } from "/assets/ui.js";
+import { OS, api, compact, date, esc, icon, osLabel, url } from "/assets/ui.js";
 
 const RANGES = [["30d", "30 days", "Last 30 days"], ["90d", "90 days", "Last 90 days"], ["1y", "1 year", "Last 12 months"]];
 
@@ -11,23 +11,11 @@ export async function render(view, ctx) {
 
   view.innerHTML = `
     <div class="page-head"><div><h1>Overview</h1><p>How ${esc(ctx.store.name)} is being used.</p></div>
-      <div class="head-actions">
-        ${t.pendingReview ? `<a class="btn btn-primary" href="/console/review" data-link>${icon("clipboard-check")}<span>Review ${t.pendingReview} release${t.pendingReview > 1 ? "s" : ""}</span></a>` : ""}
-      </div></div>
-    <section class="ai-card" id="ai" style="margin-bottom:var(--s-6)">
-      <h2>${icon("sparkles")}Store insights</h2>
-      ${ctx.store.aiEnabled
-        ? `<p class="text-muted" id="ai-lead">Let the AI assistant read this month's installs, ratings, reviews, crashes and listings, and point out what needs attention.</p>
-           <div style="margin-top:var(--s-4)"><button class="btn btn-primary" type="button" data-action="insights">${icon("sparkles")}<span>Analyse the store</span></button></div>
-           <div id="ai-out"></div>`
-        : `<p class="text-muted">Connect an AI endpoint (any OpenAI-compatible API, including self-hosted models) to get written insights about your store.</p>
-           <div style="margin-top:var(--s-4)"><a class="btn btn-secondary" href="/console/settings#ai" data-link>Connect AI</a></div>`}
-    </section>
+</div>
     <div class="kpis">
       ${kpi("Installs, 30 days", compact(t.downloads30d), `${compact(t.downloads)} all time`)}
       ${kpi("Apps", t.apps, `${t.releases} live releases`)}
       ${kpi("People", t.users, "active accounts")}
-      ${kpi("Waiting for review", t.pendingReview, t.pendingReview ? "releases" : "All caught up")}
     </div>
     <div class="section-head stats-head">
       <h2>Installs</h2>
@@ -72,26 +60,7 @@ export async function render(view, ctx) {
     draw();
   });
 
-  view.querySelector("#ai").addEventListener("click", async (e) => {
-    const b = e.target.closest('[data-action="insights"]');
-    if (!b) return;
-    b.disabled = true;
-    b.lastChild.textContent = "Analysing…";
-    const out = view.querySelector("#ai-out");
-    try {
-      const r = await api("/api/v1/ai/insights");
-      view.querySelector("#ai-lead").textContent = r.headline;
-      out.innerHTML = `<ul class="ai-insights">${r.insights.map((i) => `<li class="k-${esc(i.kind)}"><b>${icon(KIND[i.kind] ?? "info", "icon-sm")}${esc(i.title)}</b><p>${esc(i.detail)}</p>${i.action ? `<p class="action">${esc(i.action)}</p>` : ""}</li>`).join("")}</ul>
-        <p class="help" style="margin-top:var(--s-3)">Generated ${esc(timeAgo(r.generatedAt))} from store data. Check before acting on it.</p>`;
-      b.lastChild.textContent = "Analyse again";
-    } catch (err) {
-      out.innerHTML = `<div class="alert alert-danger">${icon("triangle-alert")}<span>${esc(err.message)}</span></div>`;
-      b.lastChild.textContent = "Try again";
-    }
-    b.disabled = false;
-  });
 }
 
-const KIND = { risk: "triangle-alert", opportunity: "arrow-right", info: "info" };
 
 const kpi = (label, value, sub) => `<div class="card kpi"><span>${esc(label)}</span><b class="num">${esc(value)}</b><small>${esc(sub)}</small></div>`;

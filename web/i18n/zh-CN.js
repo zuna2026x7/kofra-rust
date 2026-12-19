@@ -1706,7 +1706,22 @@ export default {
   "works in one click for every managed computer. Merge it with any settings you already have.": "功能在每台受管电脑上都能一键使用。请将其与现有设置合并。",
   "yesterday": "昨天",
   "you downloaded. It's usually in your": "文件。它通常位于你的",
-  "之前的地址。": "之前的地址。"
+  "之前的地址。": "之前的地址。",
+  "No category": "不分类",
+  "No apps in this category yet": "该分类下暂无应用",
+  "Add a category": "添加分类",
+  "Category name": "分类名称",
+  "Save categories": "保存分类",
+  "Categories saved": "分类已保存",
+  "Category names must be unique": "分类名称不能重复",
+  "Categories must be a list of names": "分类必须是名称列表",
+  "At most 50 categories": "最多 50 个分类",
+  "Category names can be at most 40 characters": "分类名称最多 40 个字符",
+  "Category names can't contain /": "分类名称不能包含 /",
+  "Everyone sees changes as soon as you save.": "保存后立即对所有人生效。",
+  "Your own categories for the store, such as by team or purpose. They appear in the sidebar, and publishers pick from this list. Leave the list empty to let publishers type a category freely.": "为商店定义自己的分类，例如按团队或用途。分类会显示在侧边栏，发布者从这个列表里选。列表为空时，发布者可以自由填写分类。",
+  "Renaming a category moves its apps to the new name. Deleting one only removes it from this list and the sidebar; apps keep their category text.": "改名会把该分类下的应用一起改到新名称。删除只是从列表和侧边栏移除，应用保留原来的分类文字。",
+  "No categories yet. Publishers type a category freely until you add some.": "暂无分类。添加之前，发布者可以自由填写分类。"
  },
  "patterns": [
   [

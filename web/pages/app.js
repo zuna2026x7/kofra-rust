@@ -7,7 +7,6 @@ export async function render(view, ctx, [slug]) {
   const app = await api(`/api/v1/apps/${slug}`);
   ctx.setTitle(app.name);
   ctx.setCrumbs([["All apps", "/browse"], [app.name]]);
-  if (app.locked) return renderLocked(view, app, ctx);
   const t = typeOf(app.type);
   const latest = app.latest;
   const otherFiles = (latest?.files ?? []).filter((f) => f.id !== app.match?.id);
@@ -50,7 +49,6 @@ export async function render(view, ctx, [slug]) {
         <div class="detail-title">
           <h1>${esc(app.name)}</h1>
           <p class="detail-publisher">${esc(app.publisher ?? "")}${app.category ? ` · ${esc(app.category)}` : ""}</p>
-          ${app.visibility === "teams" && app.canManage ? `<p class="private-note">${icon("lock", "icon-sm")}<span>Only visible to ${app.teams.length ? app.teams.map((t) => esc(t.name)).join(", ") : "its owner and admins"}</span></p>` : ""}
           <p class="detail-summary">${esc(app.summary)}</p>
           <div class="detail-actions">
             ${primary}
@@ -69,8 +67,7 @@ export async function render(view, ctx, [slug]) {
           <p class="detail-match"><a class="text-link" href="/guides/vscode" data-link>How to install a .vsix in VS Code</a></p>` : ""}
         </div>
         ${app.canManage || ctx.user?.role === "admin" ? `<div class="detail-tools" aria-label="Publisher tools">
-          ${app.canManage ? `<a class="btn btn-secondary btn-sm" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>
-            <a class="btn btn-secondary btn-sm" href="/insights/${esc(app.slug)}" data-link>${icon("chart-column")}<span>Insights</span></a>` : ""}
+          ${app.canManage ? `<a class="btn btn-secondary btn-sm" href="/manage/${esc(app.slug)}" data-link>${icon("pencil")}<span>Manage</span></a>` : ""}
           ${ctx.user?.role === "admin" ? `<button class="btn btn-secondary btn-sm" type="button" data-action="promote">${icon("megaphone")}<span>${app.promoted?.p ? "Featured" : "Feature"}</span></button>
             <a class="btn btn-secondary btn-sm" href="/console/announcements?app=${esc(app.slug)}" data-link>${icon("bell")}<span>Announce</span></a>` : ""}
         </div>` : ""}
@@ -94,7 +91,6 @@ export async function render(view, ctx, [slug]) {
             ${app.homepage ? `<p class="detail-link"><a href="${esc(app.homepage)}" target="_blank" rel="noopener noreferrer">${icon("external-link", "icon-sm")} ${esc(new URL(app.homepage).host)}</a></p>` : ""}
           </section>
           ${latest?.notes ? `<section class="detail-section"><h2>What's new <span class="text-muted">in ${esc(latest.version)}</span></h2><div class="prose">${paragraphs(latest.notes)}</div></section>` : ""}
-          ${latest?.sbom ? `<section class="detail-section" id="sbom-section"><h2>What's inside <span class="text-muted">${esc(latest.version)}</span></h2><div id="sbom"></div></section>` : ""}
           <section class="detail-section" id="reviews-section"><h2>Ratings and reviews</h2><div id="reviews"></div></section>
         </div>
         <aside>
@@ -114,7 +110,6 @@ export async function render(view, ctx, [slug]) {
       <img alt=""><button class="btn btn-ghost btn-icon next" type="button" data-action="next" aria-label="Next">${icon("chevron-right")}</button></dialog>`;
 
   renderReviews(view.querySelector("#reviews"), app, ctx);
-  if (latest?.sbom) renderSbom(view.querySelector("#sbom"), app, latest);
   view.querySelector(".detail-head").style.setProperty("--detail-wash", gradient(app.promoted?.p ? app.promoted.tone : toneOf(app.slug)));
 
   const promo = view.querySelector("#promote-dialog");
@@ -208,161 +203,12 @@ function versions(app) {
           ${r.channel !== "stable" ? `<span class="badge badge-info">${esc(r.channel)}</span>` : ""}
           ${STATE[r.state] ? `<span class="badge ${STATE[r.state][0]}">${STATE[r.state][1]}</span>` : ""}
           <span class="text-muted">${esc(date(r.publishedAt ?? r.createdAt))}</span></summary>
-        ${r.reviewNote && r.state === "rejected" ? `<p class="review-note">${icon("info", "icon-sm")} ${esc(r.reviewNote)}</p>` : ""}
         <ul class="files">${r.files.map((f) => `<li><a href="/download/${f.id}" download data-download>${icon((OS[f.os] ?? OS.any).icon, "icon-sm")}
           <span class="file-name">${esc(f.fileName)}</span></a><span class="text-muted">${esc(platformLabel(f))} · ${bytes(f.size)}</span>
           ${f.signed ? `<span class="signed" title="Signature verified">${icon("shield-check", "icon-sm")}</span>` : ""}
           <code class="sha" title="SHA-256">${esc(f.sha256.slice(0, 12))}…</code></li>`).join("")}</ul>
-        ${r.sbom ? `<p class="sbom-line">${icon("layers", "icon-sm")}<a href="${esc(sbomUrl(app, r))}" download>SBOM</a><span class="text-muted">${sbomFacts(r.sbom)}</span></p>` : ""}
       </details>
     </li>`).join("")}</ol>`;
-}
-
-const sbomUrl = (app, r) => `/api/v1/apps/${encodeURIComponent(app.slug)}/releases/${encodeURIComponent(r.version)}/sbom`;
-const SBOM_FORMAT = { cyclonedx: "CycloneDX", spdx: "SPDX" };
-const plural = (n, one, many) => `${compact(n)} ${n === 1 ? one : many}`;
-const sbomFacts = (b) => `${plural(b.components, "component", "components")} · ${SBOM_FORMAT[b.format] ?? b.format} ${b.specVersion}`;
-
-/** The latest version's software bill of materials: what it's built from, searchable, and the file for IT to download. */
-async function renderSbom(host, app, release) {
-  const b = release.sbom;
-  const from = b.origin === "publisher" ? "the publisher's" : "Kofra's";
-  host.innerHTML = `
-    <div class="sbom-head">
-      <p class="text-muted">${b.components ? `${plural(b.components, "library or package", "libraries and packages")}, from ${from} ${SBOM_FORMAT[b.format] ?? ""} SBOM.` : `No libraries or packages are listed in ${from} SBOM.`}
-        ${b.origin === "kofra" && b.note ? `<span class="help">${esc(b.note)}</span>` : ""}</p>
-      <a class="btn btn-secondary btn-sm" href="${esc(sbomUrl(app, release))}" download>${icon("download")}<span>Download SBOM</span></a>
-    </div>
-    ${b.components ? `<div class="toolbar sbom-tools"><input class="input" type="search" placeholder="Search by name or licence" aria-label="Search components" data-sbom-q></div>
-    <div class="table-wrap"><table class="compact sbom-table"><thead><tr><th>Name</th><th>Version</th><th>Licence</th></tr></thead><tbody data-sbom-rows></tbody></table></div>
-    <p class="sbom-more"><button class="btn btn-ghost btn-sm" type="button" data-sbom-more hidden>Show more</button><span class="text-muted" data-sbom-count></span></p>` : ""}`;
-  if (!b.components) return;
-  const rows = host.querySelector("[data-sbom-rows]");
-  const more = host.querySelector("[data-sbom-more]");
-  const count = host.querySelector("[data-sbom-count]");
-  let page = 0, q = "", seq = 0;
-  const load = async (append) => {
-    const mine = ++seq;
-    const r = await api(`${sbomUrl(app, release)}/components?page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
-    if (mine !== seq) return;
-    const html = r.items.map((c) => `<tr><td><span class="sbom-name" title="${esc(c.purl ?? c.name)}">${esc(c.name)}</span></td><td class="nowrap"><code>${esc(c.version ?? "–")}</code></td><td>${esc(c.licenses.join(", ") || "–")}</td></tr>`).join("");
-    rows.innerHTML = append ? rows.innerHTML + html : html || `<tr><td colspan="3" class="text-muted">Nothing matches "${esc(q)}".</td></tr>`;
-    const shown = Math.min(r.total, (page + 1) * r.pageSize);
-    more.hidden = shown >= r.total;
-    count.textContent = r.total ? `Showing ${compact(shown)} of ${compact(r.total)}` : "";
-  };
-  let timer;
-  host.querySelector("[data-sbom-q]").addEventListener("input", (e) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => { q = e.target.value.trim(); page = 0; load(false).catch(() => {}); }, 200);
-  });
-  more.addEventListener("click", () => { page++; load(true).catch(() => {}); });
-  await load(false).catch(() => { rows.innerHTML = `<tr><td colspan="3" class="text-muted">Couldn't load the list. The SBOM file can still be downloaded.</td></tr>`; });
-}
-
-async function renderReviews(host, app, ctx) {
-  const { items } = await api(`/api/v1/apps/${app.slug}/reviews`);
-  const r = app.rating;
-  const canReview = !!ctx.user && !app.isOwner;
-  host.innerHTML = `
-    <div class="rating-summary">
-      <div class="rating-big"><b>${r.count ? r.average.toFixed(1) : "–"}</b>${stars(r.average, "lg")}<span>${compact(r.count)} ratings</span></div>
-      <div class="hist">${r.histogram.map((h) => `<div class="hist-row"><span>${h.star}</span><div class="hist-bar"><span style="width:${r.count ? (h.count / r.count) * 100 : 0}%"></span></div><span class="num text-muted">${h.count}</span></div>`).join("")}</div>
-    </div>
-    ${canReview ? `<form class="review-form card" id="review-form">
-      <div class="review-form-head"><b>${app.myReview ? "Your review" : "Rate this app"}</b>
-        <div class="star-input" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${app.myReview?.rating === n}" aria-label="${n} star${n > 1 ? "s" : ""}">${icon("star")}</button>`).join("")}</div>
-      </div>
-      <textarea class="input textarea" name="body" maxlength="4000" rows="3" placeholder="What works well? What could be better? (optional)">${esc(app.myReview?.body ?? "")}</textarea>
-      <div class="review-form-foot">
-        ${app.myReview ? `<button class="btn btn-ghost btn-sm" type="button" data-action="delete-review">Delete review</button>` : ""}
-        <button class="btn btn-primary btn-sm" type="submit">${app.myReview ? "Update review" : "Post review"}</button>
-      </div>
-    </form>` : ""}
-    <div class="review-list">${items.length ? items.map((v) => `
-      <article class="review">
-        <header><span class="avatar">${esc(initials(v.author))}</span><div><b>${esc(v.author)}</b>${v.mine ? ` <span class="badge">You</span>` : ""}
-          <div class="review-meta">${stars(v.rating)}<span class="text-muted">${esc(timeAgo(v.updatedAt))}${v.version ? ` · ${esc(v.version)}` : ""}</span></div></div>
-          ${ctx.user?.role === "admin" && !v.mine ? `<button class="btn btn-ghost btn-sm" type="button" data-remove="${v.id}" title="Remove review">${icon("trash-2")}</button>` : ""}</header>
-        ${v.body ? `<p>${esc(v.body)}</p>` : ""}
-      </article>`).join("") : emptyState("star", "No reviews yet", "Be the first to say how it works for you.")}</div>`;
-
-  const form = host.querySelector("#review-form");
-  let rating = app.myReview?.rating ?? 0;
-  const paint = (n) => form?.querySelectorAll("[data-star]").forEach((b) => b.classList.toggle("on", +b.dataset.star <= n));
-  paint(rating);
-  form?.addEventListener("mouseover", (e) => { const b = e.target.closest("[data-star]"); if (b) paint(+b.dataset.star); });
-  form?.addEventListener("mouseleave", () => paint(rating));
-  form?.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-star]");
-    if (b) {
-      rating = +b.dataset.star;
-      form.querySelectorAll("[data-star]").forEach((x) => x.setAttribute("aria-checked", String(+x.dataset.star === rating)));
-      paint(rating);
-    }
-    if (e.target.closest('[data-action="delete-review"]')) {
-      await api(`/api/v1/apps/${app.slug}/review`, { method: "DELETE" });
-      toast("Review deleted");
-      ctx.navigate(location.pathname, { replace: true });
-    }
-  });
-  form?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!rating) return toast("Pick a star rating first", "error");
-    try {
-      await api(`/api/v1/apps/${app.slug}/review`, { method: "PUT", body: { rating, body: form.body.value } });
-      toast("Thanks — your review is posted");
-      const fresh = await api(`/api/v1/apps/${app.slug}`);
-      Object.assign(app, { rating: fresh.rating, myReview: fresh.myReview });
-      renderReviews(host, app, ctx);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : "Couldn't post the review", "error");
-    }
-  });
-  host.onclick = async (e) => {
-    const id = e.target.closest("[data-remove]")?.dataset.remove;
-    if (!id || !confirm("Remove this review? This can't be undone.")) return;
-    await api(`/api/v1/reviews/${id}`, { method: "DELETE" });
-    toast("Review removed");
-    const fresh = await api(`/api/v1/apps/${app.slug}`);
-    Object.assign(app, { rating: fresh.rating });
-    renderReviews(host, app, ctx);
-  };
-}
-
-
-/* An app that is listed but needs the owner's or an admin's approval before anyone can use it. */
-function renderLocked(view, app, ctx) {
-  const draw = () => {
-    const r = app.accessRequest;
-    let action;
-    if (!app.canRequest) action = `<p class="text-muted">Sign in to ask for access.</p>`;
-    else if (r?.status === "pending") action = `<p class="check-line">${icon("clock")}<span>You asked ${esc(timeAgo(r.createdAt))}. It's waiting for a decision.</span></p>
-      <button class="btn btn-secondary" type="button" data-withdraw>Withdraw request</button>`;
-    else action = `${r?.status === "rejected" ? `<p class="check-line bad">${icon("triangle-alert")}<span>Your last request was sent back: ${esc(r.decisionNote ?? "no reason given")}</span></p>` : ""}
-      <form id="ask" novalidate><div class="field"><label class="label" for="why">Why do you need it? <span class="text-muted">Optional</span></label>
-        <textarea class="input textarea" id="why" rows="3" maxlength="1000" placeholder="So the approver knows who you are and what it's for"></textarea></div>
-        <div class="form-actions"><button class="btn btn-primary btn-lg" type="submit">${icon("lock")}<span>Request access</span></button></div></form>`;
-    view.innerHTML = `<article class="detail"><header class="detail-head">${appTile(app, "xl")}
-        <div class="detail-title"><h1>${esc(app.name)}</h1>
-          <p class="detail-publisher">${esc(app.publisher ?? "")}</p>
-          <p class="private-note">${icon("lock", "icon-sm")}<span>Needs approval from its owner or an admin</span></p>
-          <p class="detail-summary">${esc(app.summary)}</p></div></header>
-      <section class="detail-section"><h2>About</h2><div class="prose">${paragraphs(app.description || app.summary)}</div></section>
-      <section class="card panel" id="ask-box"><div class="panel-head"><h2>Get access</h2><p>Downloads, versions and reviews unlock once your request is approved. You'll get an email if the store has email set up.</p></div>${action}</section></article>`;
-    view.querySelector("[data-withdraw]")?.addEventListener("click", async () => {
-      try { await api(`/api/v1/apps/${app.slug}/access-requests/mine`, { method: "DELETE" }); app.accessRequest = null; toast("Request withdrawn"); draw(); } catch (err) { toast(err.message, "error"); }
-    });
-    view.querySelector("#ask")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        await api(`/api/v1/apps/${app.slug}/access-requests`, { method: "POST", body: { note: view.querySelector("#why").value.trim() } });
-        app.accessRequest = { status: "pending", createdAt: new Date().toISOString() };
-        toast("Request sent"); draw();
-      } catch (err) { toast(err.message, "error"); }
-    });
-  };
-  draw();
 }
 
 /** "Chrome" or "Edge" when this browser can add a Chrome extension, otherwise empty. */

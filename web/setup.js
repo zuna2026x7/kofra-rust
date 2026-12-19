@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("form");
 const sections = [...form.querySelectorAll("section[data-step]")];
 let step = 1;
-const LAST = 4;
+const LAST = 3;
 
 $("kofra-mark").innerHTML = crateMark;
 $("host").textContent = location.host;
@@ -25,7 +25,6 @@ if (urlToken) {
   $("token-ok").innerHTML = `${icon("circle-check")}<span>Setup token detected from your link</span>`;
   sessionStorage.setItem("kofra-setup-token", urlToken);
 }
-$("server-link").href = `${url("/setup/server")}${urlToken ? `?token=${encodeURIComponent(urlToken)}` : ""}`;
 
 /* ---------- step 1: name and short name ---------- */
 const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -74,7 +73,7 @@ function renderPreviewMarkup() {
   const name = form.name.value.trim() || "Your store";
   $("preview").innerHTML = `
     <div class="shell">
-      <aside class="sidebar">${sidebarHTML({ storeName: name, path: "/", user: { name: form.adminName?.value || "You", email: form.email?.value || "admin@your-company.com", role: "admin" }, counts: { review: 2 } })}</aside>
+      <aside class="sidebar">${sidebarHTML({ storeName: name, path: "/", user: { name: form.adminName?.value || "You", email: form.email?.value || "admin@your-company.com", role: "admin" }, counts: {} })}</aside>
       <div class="main">
         <header class="topbar">${topbarHTML("Discover", { showTheme: false })}</header>
         <div class="page">
@@ -124,7 +123,6 @@ function show(n) {
   });
   $("back").hidden = n === 1;
   $("next").textContent = n === LAST ? "Create store" : "Continue";
-  $("skip").hidden = n !== LAST;
   $("msg").innerHTML = "";
   sections[n - 1].querySelector("input:not([type=radio]):not([type=color])")?.focus();
 }
@@ -168,14 +166,6 @@ function fail(text) {
   $("msg").querySelector("span").textContent = text;
 }
 
-let skipAi = false;
-$("skip").addEventListener("click", () => {
-  skipAi = true;
-  form.aiUrl.value = "";
-  form.aiModel.value = "";
-  form.aiKey.value = "";
-  form.requestSubmit();
-});
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   clearErrors();
@@ -186,8 +176,6 @@ form.addEventListener("submit", async (e) => {
     return;
   }
   if (step < LAST) return show(step + 1);
-  const ai = { baseUrl: form.aiUrl.value.trim(), model: form.aiModel.value.trim(), apiKey: form.aiKey.value };
-  if (!skipAi && (ai.baseUrl || ai.model) && !(ai.baseUrl && ai.model)) return fail("Enter both the endpoint and the model, or skip this step.");
 
   const btn = $("next");
   btn.disabled = true;
@@ -201,14 +189,7 @@ form.addEventListener("submit", async (e) => {
       theme: theme(),
     }),
   });
-  if (res.ok) {
-    if (!skipAi && ai.baseUrl && ai.model) {
-      // Signed in as the new admin now; connect the assistant (Settings can fix it later).
-      await fetch("/api/v1/ai/settings", { method: "PUT", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ baseUrl: ai.baseUrl, model: ai.model, ...(ai.apiKey ? { apiKey: ai.apiKey } : {}) }) }).catch(() => {});
-    }
-    return location.replace(url("/"));
-  }
+  if (res.ok) return location.replace(url("/"));
   const p = await res.json().catch(() => ({}));
   btn.disabled = false;
   btn.textContent = "Create store";

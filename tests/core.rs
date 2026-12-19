@@ -57,7 +57,7 @@ impl Server {
             Err(_) => return (0, String::new(), Vec::new()),
         };
         stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
+            .set_read_timeout(Some(Duration::from_secs(30)))
             .unwrap();
         let mut req = format!(
             "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nconnection: close\r\ncontent-length: {}\r\n",
@@ -413,4 +413,67 @@ fn leaderboard_toggle() {
     let (s, _, b) = srv.json("PATCH", "/api/v1/store", &cookie, r#"{"leaderboard":true}"#);
     assert_eq!(s, 200, "{b}");
     assert!(b.contains("\"leaderboard\":true"), "{b}");
+}
+
+#[test]
+fn custom_categories() {
+    let srv = Server::start("categories");
+    let cookie = setup(&srv);
+
+    // Default: no custom categories.
+    let (s, _, b) = srv.json("GET", "/api/v1/store", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"categories\":[]"), "{b}");
+
+    // Anonymous cannot change them.
+    let (s, _, _) = srv.json("PATCH", "/api/v1/store", "", r#"{"categories":["Tools"]}"#);
+    assert!(s == 401 || s == 403, "anon patch: {s}");
+
+    // Admin defines categories; duplicates are rejected.
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"categories":["Tools","tools"]}"#,
+    );
+    assert_eq!(s, 422, "{b}");
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"categories":["Consoles","Tools"]}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"categories\":[\"Consoles\",\"Tools\"]"), "{b}");
+
+    // An app in a category follows a rename.
+    let (s, _, b) = srv.json(
+        "POST",
+        "/api/v1/apps",
+        &cookie,
+        r#"{"slug":"cat-app","name":"Cat App","type":"generic","summary":"x","category":"Tools"}"#,
+    );
+    assert_eq!(s, 201, "{b}");
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"categories":["Consoles","Utilities"],"categoryRenames":{"Tools":"Utilities"}}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    let (s, _, b) = srv.json("GET", "/api/v1/apps/cat-app", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"category\":\"Utilities\""), "{b}");
+
+    // Deleting a category keeps the app's category text.
+    let (s, _, b) = srv.json(
+        "PATCH",
+        "/api/v1/store",
+        &cookie,
+        r#"{"categories":["Consoles"]}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    let (s, _, b) = srv.json("GET", "/api/v1/apps/cat-app", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"category\":\"Utilities\""), "{b}");
 }

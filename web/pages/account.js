@@ -25,15 +25,11 @@ export async function render(view, ctx) {
         <p class="help" style="margin-top:var(--s-4)">${ROLE_TEXT[u.role]} ${u.authSource === "ldap" ? "You sign in with your company directory account." : u.authSource === "oidc" || u.authSource === "saml" ? "You sign in with your company's single sign-on." : ""}</p>
       </section>
       <form class="card panel" id="profile-form" style="margin-top:var(--s-6)" novalidate>
-        <div class="panel-head"><h2>Your details</h2><p>Admins and publishers see these when you request access or apply to publish.</p></div>
+        <div class="panel-head"><h2>Your details</h2><p>Admins and publishers see these.</p></div>
         ${profileFields(profile, { idPrefix: "acct", withIdentity: true })}
         <div id="profile-msg" role="alert"></div>
         <div class="form-actions"><button class="btn btn-secondary" type="submit">Save details</button></div>
       </form>
-      ${u.role === "member" ? `<section class="card panel" style="margin-top:var(--s-6)">
-        <div class="panel-head"><h2>Developer access</h2><p>Want to publish apps here? Apply, and an admin will review it.</p></div>
-        <a class="btn btn-secondary" href="/developer-access" data-link>${icon("user-check")}<span>Apply for developer access</span></a>
-      </section>` : ""}
       ${u.authSource === "local" ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>Password</h2><p>Changing it signs you out on your other devices.</p></div>
         <form id="pw-form" class="stack-form" novalidate>
@@ -45,13 +41,13 @@ export async function render(view, ctx) {
       </section>` : ""}
       ${email.available ? `<section class="card panel" style="margin-top:var(--s-6)">
         <div class="panel-head"><h2>Email</h2></div>
-        <label class="switch-row"><input type="checkbox" id="email-updates" ${email.updates ? "checked" : ""}><span><b>Email me store updates</b><span class="help">News and new versions the store's admins choose to send. Messages about your own requests, like developer access, are always sent.</span></span></label>
+        <label class="switch-row"><input type="checkbox" id="email-updates" ${email.updates ? "checked" : ""}><span><b>Email me store updates</b><span class="help">News and new versions the store's admins choose to send. </span></span></label>
       </section>` : ""}
       ${canTokens ? `<section class="card panel" style="margin-top:var(--s-6)">
-        <div class="panel-head"><h2>API tokens</h2><p>${publisher ? "Let CI pipelines and scripts publish as you, or let pip and apt install from the store." : "Let pip and apt install what you can see in the store."} Treat tokens like passwords.</p></div>
+        <div class="panel-head"><h2>API tokens</h2><p>${publisher ? "Let CI pipelines and scripts publish as you." : "Let scripts read what you can see in the store."} Treat tokens like passwords.</p></div>
         <form class="token-form" id="token-form">
           <input class="input" name="name" required maxlength="80" placeholder="What it's for, e.g. GitHub Actions" aria-label="Token name">
-          ${publisher ? `<select class="select" name="scope" aria-label="What it can do"><option value="publish">Publish and read</option><option value="read">Read only (pip, apt)</option>${u.role === "admin" ? `<option value="sandbox">Sandbox: report what files contact</option>` : ""}</select>` : ""}
+          ${publisher ? `<select class="select" name="scope" aria-label="What it can do"><option value="publish">Publish and read</option><option value="read">Read only</option></select>` : ""}
           <select class="select" name="days" aria-label="Expires"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>
           <button class="btn btn-primary" type="submit">Create token</button>
         </form>
