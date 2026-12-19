@@ -1,4 +1,5 @@
 /** Shared pieces of the Kofra UI. Plain ES modules; no build step. */
+import { languageSwitcherHTML, locale } from "/assets/i18n.js";
 
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -68,14 +69,14 @@ export const platformLabel = (f) => [osLabel(f.os), ARCH[f.arch] ?? f.arch].filt
 export function timeAgo(iso, now = Date.now()) {
   if (!iso) return "";
   const s = Math.max(0, (now - Date.parse(iso)) / 1000);
-  if (s < 60) return "just now";
+  if (s < 60) return locale === "en" ? "just now" : new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(0, "second");
   const units = [["minute", 60], ["hour", 3600], ["day", 86400], ["week", 604800], ["month", 2629800], ["year", 31557600]];
   let [unit, size] = units[0];
   for (const u of units) if (s >= u[1]) [unit, size] = u;
-  return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(-Math.floor(s / size), unit);
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-Math.floor(s / size), unit);
 }
-export const date = (iso) => (iso ? new Date(iso).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" }) : "");
-export const compact = (n) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n ?? 0);
+export const date = (iso) => (iso ? new Date(iso).toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" }) : "");
+export const compact = (n) => new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(n ?? 0);
 export const bytes = (n) => {
   if (!n) return "0 B";
   const u = ["B", "KB", "MB", "GB", "TB"];
@@ -398,6 +399,7 @@ export function topbarHTML(crumbs, { showPublish = true, showTheme = true, showS
     <button class="btn btn-ghost btn-icon btn-sm menu-btn" type="button" aria-label="Open navigation" data-action="nav">${icon("list")}</button>
     <div class="crumbs">${items}</div>
     ${showSearch ? `<button class="search-trigger" type="button" data-action="search">${icon("search", "icon-sm")}<span>Search apps…</span><kbd>${searchKey}</kbd></button>` : `<span class="topbar-spacer"></span>`}
+    ${languageSwitcherHTML()}
     ${showTheme ? themeToggleHTML() : ""}
     ${showPublish ? `<a class="btn btn-primary btn-sm" href="/publish" data-link>${icon("upload")}<span>Publish</span></a>` : ""}`;
 }

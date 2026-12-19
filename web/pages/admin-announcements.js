@@ -7,7 +7,7 @@ const STATUS = { live: ["badge-success badge-dot", "Live"], scheduled: ["badge-d
 /** ISO time ↔ the value of an <input type="datetime-local"> in the person's time zone. */
 const toLocal = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 const fromLocal = (v) => (v ? new Date(v).toISOString() : null);
-const when = (iso) => new Date(iso).toLocaleString("en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const when = (iso) => new Date(iso).toLocaleString(window.__kofraLocale || "en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export async function render(view, ctx) {
   ctx.setTitle("Announcements");

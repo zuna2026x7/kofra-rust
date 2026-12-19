@@ -35,6 +35,25 @@ and SQLite schema match the Go version.
 - Downloads with counting and HTTP Range support; anonymous browsing and
   downloading when `requireSignIn` is off
 - Admin: users and roles, announcements, download stats (+ CSV)
+- Multiple UI languages: English and Simplified Chinese (简体中文)
+
+## Languages
+
+The UI ships in English and Simplified Chinese. Switch with the language
+selector in the top bar (also shown on the sign-in and setup pages); the
+choice is remembered in `localStorage`, and a first visit follows the
+browser language (`zh*` → 简体中文, anything else → English). Dates, relative
+times and numbers are formatted with `Intl` for the chosen locale, and
+common server error messages are translated too. Store and app names,
+descriptions and other user content are never translated.
+
+There is no build step: `web/i18n.js` is a small runtime that maps the
+English source strings in the page modules through a language pack in
+`web/i18n/<locale>.js` (exact strings in `messages`, dynamic strings like
+"3 downloads" as regex `patterns` with `$1` placeholders). Anything missing
+from a pack falls back to English. To add a language, copy
+`web/i18n/zh-CN.js`, translate the values, and register the pack in
+`web/i18n.js` (one import + one `PACKS` entry).
 
 ## What's cut
 

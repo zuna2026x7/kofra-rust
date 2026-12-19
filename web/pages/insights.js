@@ -107,7 +107,7 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
     if (asked !== range) return; // a newer choice won
     const label = RANGES.find(([v]) => v === s.range)[2];
     const per = s.step;
-    const when = (d) => per === "hour" ? new Date(`${d}:00`).toLocaleTimeString("en", { hour: "numeric" }) : `${per === "week" ? "Week of " : ""}${date(d)}`;
+    const when = (d) => per === "hour" ? new Date(`${d}:00`).toLocaleTimeString(window.__kofraLocale || "en", { hour: "numeric" }) : `${per === "week" ? "Week of " : ""}${date(d)}`;
     const max = Math.max(1, ...s.series.map((d) => d.n));
     const vTotal = s.versions.reduce((n, v) => n + v.installs, 0) || 1;
     const oTotal = s.platforms.reduce((n, o) => n + o.installs, 0) || 1;
@@ -140,7 +140,7 @@ try { risky(); } catch (const std::exception&amp; e) { kofra::capture_exception(
   async function load() {
     const s = await api(`/api/v1/apps/${slug}/telemetry/summary?range=${range}`);
     const t = s.totals;
-    const labels = s.series.map((p) => (range === "24h" ? new Date(p.t).toLocaleTimeString("en", { hour: "numeric" }) : new Date(p.t).toLocaleDateString("en", { month: "short", day: "numeric" })));
+    const labels = s.series.map((p) => (range === "24h" ? new Date(p.t).toLocaleTimeString(window.__kofraLocale || "en", { hour: "numeric" }) : new Date(p.t).toLocaleDateString(window.__kofraLocale || "en", { month: "short", day: "numeric" })));
     const crashFree = s.crashFreeSessions == null ? "–" : `${(s.crashFreeSessions * 100).toFixed(s.crashFreeSessions > 0.99 ? 2 : 1)}%`;
     const empty = !t.sessions && !t.events && !t.errors && !t.crashes;
     $("body").innerHTML = `

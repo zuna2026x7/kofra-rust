@@ -1917,3 +1917,7 @@ fieldset.field legend { padding: 0; margin-bottom: var(--s-2); }
 .map-add { margin-top: var(--s-3); }
 .rail-steps ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: var(--fs-sm); color: var(--kofra-color-muted); }
 .rail-steps li::marker { color: var(--kofra-color-text); font-weight: 600; }
+
+/* Language switcher (i18n.js): in the topbar, or top-right on auth/setup pages */
+.lang-switch { width: auto; flex: none; cursor: pointer; }
+.lang-corner { position: fixed; top: var(--s-4); right: var(--s-4); z-index: 30; }
