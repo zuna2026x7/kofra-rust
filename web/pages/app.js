@@ -181,6 +181,76 @@ export async function render(view, ctx, [slug]) {
   });
 }
 
+async function renderReviews(host, app, ctx) {
+  const { items } = await api(`/api/v1/apps/${app.slug}/reviews`);
+  const r = app.rating;
+  const canReview = !!ctx.user && !app.isOwner;
+  host.innerHTML = `
+    <div class="rating-summary">
+      <div class="rating-big"><b>${r.count ? r.average.toFixed(1) : "–"}</b>${stars(r.average, "lg")}<span>${compact(r.count)} ratings</span></div>
+      <div class="hist">${r.histogram.map((h) => `<div class="hist-row"><span>${h.star}</span><div class="hist-bar"><span style="width:${r.count ? (h.count / r.count) * 100 : 0}%"></span></div><span class="num text-muted">${h.count}</span></div>`).join("")}</div>
+    </div>
+    ${canReview ? `<form class="review-form card" id="review-form">
+      <div class="review-form-head"><b>${app.myReview ? "Your review" : "Rate this app"}</b>
+        <div class="star-input" role="radiogroup" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" data-star="${n}" aria-checked="${app.myReview?.rating === n}" aria-label="${n} star${n > 1 ? "s" : ""}">${icon("star")}</button>`).join("")}</div>
+      </div>
+      <textarea class="input textarea" name="body" maxlength="4000" rows="3" placeholder="What works well? What could be better? (optional)">${esc(app.myReview?.body ?? "")}</textarea>
+      <div class="review-form-foot">
+        ${app.myReview ? `<button class="btn btn-ghost btn-sm" type="button" data-action="delete-review">Delete review</button>` : ""}
+        <button class="btn btn-primary btn-sm" type="submit">${app.myReview ? "Update review" : "Post review"}</button>
+      </div>
+    </form>` : ""}
+    <div class="review-list">${items.length ? items.map((v) => `
+      <article class="review">
+        <header><span class="avatar">${esc(initials(v.author))}</span><div><b>${esc(v.author)}</b>${v.mine ? ` <span class="badge">You</span>` : ""}
+          <div class="review-meta">${stars(v.rating)}<span class="text-muted">${esc(timeAgo(v.updatedAt))}${v.version ? ` · ${esc(v.version)}` : ""}</span></div></div>
+          ${ctx.user?.role === "admin" && !v.mine ? `<button class="btn btn-ghost btn-sm" type="button" data-remove="${v.id}" title="Remove review">${icon("trash-2")}</button>` : ""}</header>
+        ${v.body ? `<p>${esc(v.body)}</p>` : ""}
+      </article>`).join("") : emptyState("star", "No reviews yet", "Be the first to say how it works for you.")}</div>`;
+
+  const form = host.querySelector("#review-form");
+  let rating = app.myReview?.rating ?? 0;
+  const paint = (n) => form?.querySelectorAll("[data-star]").forEach((b) => b.classList.toggle("on", +b.dataset.star <= n));
+  paint(rating);
+  form?.addEventListener("mouseover", (e) => { const b = e.target.closest("[data-star]"); if (b) paint(+b.dataset.star); });
+  form?.addEventListener("mouseleave", () => paint(rating));
+  form?.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-star]");
+    if (b) {
+      rating = +b.dataset.star;
+      form.querySelectorAll("[data-star]").forEach((x) => x.setAttribute("aria-checked", String(+x.dataset.star === rating)));
+      paint(rating);
+    }
+    if (e.target.closest('[data-action="delete-review"]')) {
+      await api(`/api/v1/apps/${app.slug}/review`, { method: "DELETE" });
+      toast("Review deleted");
+      ctx.navigate(location.pathname, { replace: true });
+    }
+  });
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!rating) return toast("Pick a star rating first", "error");
+    try {
+      await api(`/api/v1/apps/${app.slug}/review`, { method: "PUT", body: { rating, body: form.body.value } });
+      toast("Thanks — your review is posted");
+      const fresh = await api(`/api/v1/apps/${app.slug}`);
+      Object.assign(app, { rating: fresh.rating, myReview: fresh.myReview });
+      renderReviews(host, app, ctx);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Couldn't post the review", "error");
+    }
+  });
+  host.onclick = async (e) => {
+    const id = e.target.closest("[data-remove]")?.dataset.remove;
+    if (!id || !confirm("Remove this review? This can't be undone.")) return;
+    await api(`/api/v1/reviews/${id}`, { method: "DELETE" });
+    toast("Review removed");
+    const fresh = await api(`/api/v1/apps/${app.slug}`);
+    Object.assign(app, { rating: fresh.rating });
+    renderReviews(host, app, ctx);
+  };
+}
+
 function paragraphs(text) {
   return String(text ?? "").split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
 }

@@ -153,7 +153,7 @@ export async function render(view, ctx, [slug]) {
     bar.hidden = false;
     $("release-submit").disabled = true;
     try {
-      await upload(`/api/v1/apps/${slug}/releases`, fd, (f) => bar.firstElementChild.style.width = `${Math.round(f * 100)}%`);
+      const r = await upload(`/api/v1/apps/${slug}/releases`, fd, (f) => bar.firstElementChild.style.width = `${Math.round(f * 100)}%`);
       toast(`Version ${r.version} is live`);
       ctx.navigate(`/manage/${slug}`, { replace: true });
     } catch (err) {
@@ -238,6 +238,12 @@ function suggestVersion(v) {
   if (!v) return "1.0.0";
   const m = v.match(/^(\d+)\.(\d+)\.(\d+)$/);
   return m ? `${m[1]}.${m[2]}.${+m[3] + 1}` : "";
+}
+
+function dialogIn(view, id) {
+  let d = view.querySelector(`#${id}`);
+  if (!d) { d = document.createElement("dialog"); d.className = "modal"; d.id = id; view.append(d); }
+  return d;
 }
 
 /** Make an earlier version the newest again. Every newer live version is taken out of use. */
