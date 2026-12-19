@@ -1,0 +1,6 @@
+target/
+dist/
+.kofra-data/
+*.db
+*.db-wal
+*.db-shm
