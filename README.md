@@ -90,6 +90,14 @@ redirect to the console overview or the store home:
 
 Build or take the binary for your NAS architecture, then:
 
+> **Old NAS / old glibc?** The plain `kofra-rust-linux-amd64` /
+> `kofra-rust-linux-arm64` release binaries link glibc dynamically and need a
+> reasonably recent glibc (the amd64 one needs GLIBC_2.34). On older systems
+> (e.g. Synology DSM 6, glibc 2.20) they will not start. Use the
+> **`-musl` static binaries** instead (`kofra-rust-linux-amd64-musl` /
+> `kofra-rust-linux-arm64-musl`): fully static, no glibc dependency at all,
+> same features and data folder.
+
 ```sh
 mkdir -p /volume1/kofra/data
 KOFRA_DATA_DIR=/volume1/kofra/data KOFRA_PORT=8080 ./kofra-rust
@@ -130,8 +138,12 @@ cargo clippy --all-targets && cargo fmt --check
 ```
 
 The frontend in `web/` is embedded into the binary (`include_dir`), so there
-is nothing else to deploy. Binaries link glibc dynamically (the only system
-dependency). The arm64 binary was cross-compiled on amd64 with zig 0.15.1 as
+is nothing else to deploy. The gnu binaries link glibc dynamically (the only
+system dependency); the `-musl` release binaries are fully static
+(`x86_64-unknown-linux-musl` / `aarch64-unknown-linux-musl`, with zig 0.15.1
+`zig cc -target <arch>-linux-musl` as the C compiler for `rusqlite`'s bundled
+SQLite; glibc-only `malloc_trim`/`mallopt` tuning is cfg-gated to gnu targets
+and skipped on musl). The arm64 binary was cross-compiled on amd64 with zig 0.15.1 as
 the C compiler/linker for `rusqlite`'s bundled SQLite
 (`CC_aarch64_unknown_linux_gnu` / linker set to a `zig cc -target
 aarch64-linux-gnu` wrapper, after `rustup target add

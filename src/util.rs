@@ -276,8 +276,10 @@ pub fn valid_email(s: &str) -> bool {
 }
 
 /// Ask glibc to return free heap pages to the OS (after scrypt's ~32 MB buffer).
+/// glibc only: musl has no malloc_trim/mallopt, so static musl builds skip this
+/// (musl returns freed pages on its own).
 pub fn malloc_trim() {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe {
         extern "C" {
             fn malloc_trim(pad: usize) -> i32;
@@ -287,7 +289,7 @@ pub fn malloc_trim() {
 }
 
 pub fn tune_allocator() {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe {
         extern "C" {
             fn mallopt(param: i32, value: i32) -> i32;
