@@ -225,6 +225,17 @@ export async function render(view, ctx, [slug]) {
       } catch (err) { toast(err.message, "error"); }
       return;
     }
+    const del = e.target.closest("[data-delete-release]")?.dataset.deleteRelease;
+    if (del) {
+      const r = app.releases.find((x) => x.id === del);
+      if (!confirm(`Delete version ${r.version} permanently? The release and its files are removed and this can't be undone.`)) return;
+      try {
+        await api(`/api/v1/releases/${del}`, { method: "DELETE" });
+        toast(`Version ${r.version} deleted`);
+        ctx.navigate(`/manage/${slug}`, { replace: true });
+      } catch (err) { toast(err.message, "error"); }
+      return;
+    }
     const id = e.target.closest("[data-yank]")?.dataset.yank;
     if (!id || !confirm("Withdraw this release? People won't be able to download it any more.")) return;
     try {
@@ -285,6 +296,6 @@ function releaseList(app, isAdmin) {
         <div class="rel-meta"><span>${esc(date(r.publishedAt ?? r.createdAt))}</span>${files(r)}</div>
         ${r.state === "rolled_back" ? `<p class="help">Rolled back ${esc(date(r.rolledBackAt))}${r.rollbackNote ? `: ${esc(r.rollbackNote)}` : ""}</p>` : ""}
       </div>
-      <div class="rel-actions">${["published", "deprecated"].includes(r.state) && hasNewerLive(r) ? `<button class="btn btn-ghost btn-sm" type="button" data-rollback="${esc(r.version)}">${icon("history", "icon-sm")}<span>Roll back to this</span></button>` : ""}${r.state === "rolled_back" ? `<button class="btn btn-ghost btn-sm" type="button" data-restore="${r.id}">${icon("refresh-cw", "icon-sm")}<span>Release again</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}</div>
+      <div class="rel-actions">${["published", "deprecated"].includes(r.state) && hasNewerLive(r) ? `<button class="btn btn-ghost btn-sm" type="button" data-rollback="${esc(r.version)}">${icon("history", "icon-sm")}<span>Roll back to this</span></button>` : ""}${r.state === "rolled_back" ? `<button class="btn btn-ghost btn-sm" type="button" data-restore="${r.id}">${icon("refresh-cw", "icon-sm")}<span>Release again</span></button>` : ""}${isAdmin && r.state === "published" ? `<button class="btn btn-ghost btn-sm" type="button" data-yank="${r.id}">Withdraw</button>` : ""}<button class="btn btn-ghost btn-sm" type="button" data-delete-release="${r.id}">${icon("trash-2", "icon-sm")}<span>Delete</span></button></div>
     </li>`).join("")}</ul>`;
 }

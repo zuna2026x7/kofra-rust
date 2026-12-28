@@ -230,6 +230,10 @@ fn api_route(app: &App, req: &mut Req, p: &[&str]) -> ApiResult<Resp> {
             param(req, "id", id);
             catalogue::restore_release(app, req)
         }
+        ("DELETE", ["releases", id]) => {
+            param(req, "id", id);
+            catalogue::delete_release(app, req)
+        }
         ("POST", ["apps", slug, "rollback"]) => {
             param(req, "slug", slug);
             catalogue::rollback_app(app, req)

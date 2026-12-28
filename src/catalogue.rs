@@ -1175,6 +1175,65 @@ pub fn restore_release(app: &App, req: &Req) -> ApiResult<Resp> {
     set_release_state(app, req, "published")
 }
 
+/// Permanently delete a release: its artifacts and download records go with
+/// it, and content-addressed files are removed from disk once nothing else
+/// (another artifact, a screenshot, an app icon) references the same hash.
+pub fn delete_release(app: &App, req: &Req) -> ApiResult<Resp> {
+    let id = req.param("id");
+    let slug = app.query_one(
+        "SELECT a.slug FROM releases r JOIN apps a ON a.id = r.app_id WHERE r.id = ?1",
+        params![id],
+        |row| row.get::<_, String>(0),
+    )?;
+    let Some(slug) = slug else {
+        return err(404, "Release not found");
+    };
+    let a = load_app(app, &slug)?;
+    require_manage(req, &a)?;
+    let artifacts = app.query_all(
+        "SELECT id, storage_key FROM artifacts WHERE release_id = ?1",
+        params![id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+    )?;
+    let mut orphan_keys: Vec<String> = Vec::new();
+    {
+        let mut db = app.db.lock().unwrap();
+        let tx = db.transaction()?;
+        for (artifact_id, _) in &artifacts {
+            tx.execute(
+                "DELETE FROM downloads WHERE artifact_id = ?1",
+                params![artifact_id],
+            )?;
+        }
+        tx.execute("DELETE FROM artifacts WHERE release_id = ?1", params![id])?;
+        tx.execute("DELETE FROM releases WHERE id = ?1", params![id])?;
+        let mut seen: Vec<String> = Vec::new();
+        for (_, key) in &artifacts {
+            if seen.contains(key) {
+                continue;
+            }
+            seen.push(key.clone());
+            let refs: i64 = tx.query_row(
+                "SELECT (SELECT count(*) FROM artifacts WHERE storage_key = ?1) \
+                      + (SELECT count(*) FROM screenshots WHERE storage_key = ?1) \
+                      + (SELECT count(*) FROM apps WHERE icon_key = ?1)",
+                params![key],
+                |row| row.get(0),
+            )?;
+            if refs == 0 {
+                orphan_keys.push(key.clone());
+            }
+        }
+        tx.commit()?;
+    }
+    for key in &orphan_keys {
+        if valid_storage_key(key) {
+            let _ = std::fs::remove_file(stored_path(app, key));
+        }
+    }
+    Ok(Resp::json(200, json!({"ok": true})))
+}
+
 pub fn rollback_app(app: &App, req: &Req) -> ApiResult<Resp> {
     let a = load_app(app, req.param("slug"))?;
     require_manage(req, &a)?;

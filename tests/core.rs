@@ -662,3 +662,154 @@ fn admin_tokens() {
     );
     assert_eq!(s, 401);
 }
+
+#[test]
+fn delete_release() {
+    let srv = Server::start("delrelease");
+    let cookie = setup(&srv);
+    let (s, _, b) = srv.json(
+        "POST",
+        "/api/v1/apps",
+        &cookie,
+        r#"{"slug":"del-app","name":"Del App","type":"generic","summary":"to delete from"}"#,
+    );
+    assert_eq!(s, 201, "{b}");
+
+    let upload = |version: &str, payload: &str| -> String {
+        let boundary = "----kofradelboundary";
+        let mut mp = Vec::new();
+        mp.extend(
+            format!(
+                "--{boundary}\r\ncontent-disposition: form-data; name=\"version\"\r\n\r\n{version}\r\n"
+            )
+            .bytes(),
+        );
+        mp.extend(format!("--{boundary}\r\ncontent-disposition: form-data; name=\"files\"; filename=\"del.txt\"\r\ncontent-type: text/plain\r\n\r\n{payload}\r\n--{boundary}--\r\n").bytes());
+        let origin = format!("http://127.0.0.1:{}", srv.port);
+        let (s, _, b) = srv.raw(
+            "POST",
+            "/api/v1/apps/del-app/releases",
+            &[
+                (
+                    "content-type",
+                    &format!("multipart/form-data; boundary={boundary}"),
+                ),
+                ("cookie", &cookie),
+                ("origin", &origin),
+            ],
+            &mp,
+        );
+        assert_eq!(s, 201, "release {version}: {}", String::from_utf8_lossy(&b));
+        String::from_utf8_lossy(&b)
+            .split("\"id\":\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    // v1 and v3 share identical bytes (same content-addressed file).
+    let v1 = upload("1.0.0", "shared payload bytes");
+    let v2 = upload("2.0.0", "unique payload bytes");
+    let v3 = upload("3.0.0", "shared payload bytes");
+
+    let stored_files = |srv: &Server| -> Vec<String> {
+        let mut out = Vec::new();
+        let root = srv.dir.join("files");
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for e in entries.flatten() {
+                if e.path().is_dir() && e.file_name() != "tmp" {
+                    if let Ok(inner) = std::fs::read_dir(e.path()) {
+                        for f in inner.flatten() {
+                            out.push(f.file_name().to_string_lossy().into_owned());
+                        }
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
+    };
+    assert_eq!(stored_files(&srv).len(), 2, "shared bytes stored once");
+
+    // Anonymous and read-token deletes are refused.
+    let (s, _, _) = srv.raw("DELETE", &format!("/api/v1/releases/{v3}"), &[], &[]);
+    assert_eq!(s, 401);
+    let (s, _, b) = srv.json(
+        "POST",
+        "/api/v1/tokens",
+        &cookie,
+        r#"{"name":"reader","scopes":["read"]}"#,
+    );
+    assert_eq!(s, 201, "{b}");
+    let read_token = b
+        .split("\"token\":\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_string();
+    let (s, _, _) = srv.raw(
+        "DELETE",
+        &format!("/api/v1/releases/{v3}"),
+        &[("authorization", &format!("Bearer {read_token}"))],
+        &[],
+    );
+    assert_eq!(s, 403);
+
+    // Publish token (acts as admin) deletes the latest; latest falls back
+    // to 2.0.0 and the shared file survives for v1.
+    let (s, _, b) = srv.json(
+        "POST",
+        "/api/v1/tokens",
+        &cookie,
+        r#"{"name":"publisher","scopes":["publish"]}"#,
+    );
+    assert_eq!(s, 201, "{b}");
+    let pub_token = b
+        .split("\"token\":\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_string();
+    let (s, _, b) = srv.raw(
+        "DELETE",
+        &format!("/api/v1/releases/{v3}"),
+        &[("authorization", &format!("Bearer {pub_token}"))],
+        &[],
+    );
+    assert_eq!(s, 200, "{}", String::from_utf8_lossy(&b));
+    let (s, _, b) = srv.json("GET", "/api/v1/apps/del-app", &cookie, "");
+    assert_eq!(s, 200);
+    assert!(b.contains("\"latest\":{"), "{b}");
+    assert!(b.contains("\"version\":\"2.0.0\""), "{b}");
+    assert!(!b.contains("\"version\":\"3.0.0\""), "{b}");
+    assert_eq!(stored_files(&srv).len(), 2, "shared file kept for v1");
+
+    // Deleting v2 removes its unique file; latest falls back to 1.0.0.
+    let (s, _, b) = srv.json("DELETE", &format!("/api/v1/releases/{v2}"), &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(stored_files(&srv).len(), 1, "unique file removed");
+    let (s, _, b) = srv.json("GET", "/api/v1/apps/del-app", &cookie, "");
+    assert_eq!(s, 200);
+    assert!(b.contains("\"version\":\"1.0.0\""), "{b}");
+
+    // Deleting the only remaining version leaves the app with no downloads.
+    let (s, _, b) = srv.json("DELETE", &format!("/api/v1/releases/{v1}"), &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(stored_files(&srv).len(), 0, "last file removed");
+    let (s, _, b) = srv.json("GET", "/api/v1/apps/del-app", &cookie, "");
+    assert_eq!(s, 200, "{b}");
+    assert!(b.contains("\"releases\":[]"), "{b}");
+    assert!(b.contains("\"latest\":null"), "{b}");
+
+    // Deleting again / unknown id is a 404.
+    let (s, _, _) = srv.json("DELETE", &format!("/api/v1/releases/{v1}"), &cookie, "");
+    assert_eq!(s, 404);
+    let (s, _, _) = srv.json("DELETE", "/api/v1/releases/nope", &cookie, "");
+    assert_eq!(s, 404);
+}

@@ -434,6 +434,7 @@ export default {
   "Default (off)": "默认（关）",
   "Default (on)": "默认（开）",
   "Default for other types": "其他类型的默认流程",
+  "Delete": "删除",
   "Delete review": "删除评价",
   "Delete screenshot": "删除截图",
   "Delete team": "删除团队",
@@ -2331,6 +2332,14 @@ export default {
   [
    "^Version (.+) is out again$",
    "版本 $1 已重新发布"
+  ],
+  [
+   "^Delete version (.+) permanently\\? The release and its files are removed and this can't be undone\\.$",
+   "确定永久删除版本 $1 吗？该版本及其文件将被删除，此操作无法撤销。"
+  ],
+  [
+   "^Version (.+) deleted$",
+   "版本 $1 已删除"
   ],
   [
    "^Paragraph · (\\d+) choices$",

@@ -41,7 +41,7 @@ and SQLite schema match the Go version.
   defined, the category field stays free text as before
 - Publishing: create apps, upload releases (streaming multipart,
   content-addressed file storage under `data/files/<sha256-prefix>/<sha256>`),
-  yank/restore, rollback
+  yank/restore, rollback, permanent release deletion (record + files)
 - Downloads with counting and HTTP Range support; anonymous browsing and
   downloading when `requireSignIn` is off
 - Admin: overview stats (+ CSV), apps, people, announcements, tokens, settings
@@ -123,6 +123,24 @@ Note on `category`: it is stored as given. If the name is not one of the
 admin-defined categories, the app keeps the text (shown on its detail page
 and in filters) but does not appear under a sidebar category group until an
 admin defines a category with exactly that name.
+
+To permanently delete a release (not just withdraw it with
+`POST /api/v1/releases/<id>/yank`), use its id from the app detail
+response (`GET /api/v1/apps/<slug>` → `releases[].id`):
+
+```sh
+curl -X DELETE $BASE/api/v1/releases/<release-id> \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+This needs the same rights as withdrawing (admin or app owner; a `publish`
+token works, a `read` token and anonymous calls are refused; unknown ids
+return 404). The release record, its artifacts and their download records
+are removed, and files are deleted from disk once no other artifact,
+screenshot or app icon references the same content hash. Deleting the
+latest release makes the next published one the latest; deleting the only
+release leaves the app with no downloads. The manage page has the same
+action as a Delete button beside Withdraw, with a confirmation prompt.
 
 ## What's cut
 
